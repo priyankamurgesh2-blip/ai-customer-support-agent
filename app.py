@@ -25,9 +25,6 @@ if "messages" not in st.session_state:
 if "tickets" not in st.session_state:
     st.session_state.tickets = []
 
-if "page" not in st.session_state:
-    st.session_state.page = "Home"
-
 
 # ---------------- PROFESSIONAL DESIGN ----------------
 
@@ -105,26 +102,35 @@ h1, h2, h3, h4, p, label {
 .stButton button,
 .stFormSubmitButton button,
 .stDownloadButton button {
-    background: #704994;
-    color: white !important;
+    background: #704994 !important;
+    color: #ffffff !important;
+    border: none !important;
     border-radius: 10px;
-    border: none;
     font-weight: 600;
     padding: 10px 16px;
+}
+
+/* Force all button text and icons to white */
+
+.stButton button *,
+.stFormSubmitButton button *,
+.stDownloadButton button * {
+    color: #ffffff !important;
+    fill: #ffffff !important;
 }
 
 .stButton button:hover,
 .stFormSubmitButton button:hover,
 .stDownloadButton button:hover {
-    background: #49305f;
-    color: white !important;
+    background: #49305f !important;
+    color: #ffffff !important;
 }
 
 /* INPUTS */
 
 input, textarea,
 [data-baseweb="select"] > div {
-    background: white !important;
+    background: #ffffff !important;
     color: #30243d !important;
 }
 
@@ -154,7 +160,7 @@ textarea::placeholder {
 /* CHAT INPUT */
 
 [data-testid="stChatInput"] {
-    background: white !important;
+    background: #ffffff !important;
     border: 1px solid #d9c9e7 !important;
     border-radius: 14px !important;
 }
@@ -164,18 +170,53 @@ textarea::placeholder {
     caret-color: #704994 !important;
 }
 
-/* SUCCESS, ERROR AND INFO MESSAGES */
+/* ALL ALERT MESSAGES */
 
 [data-testid="stAlert"] {
     background: #ffffff !important;
     border: 1px solid #d9c9e7 !important;
     border-radius: 12px !important;
+    padding: 14px !important;
 }
 
 [data-testid="stAlert"] p,
 [data-testid="stAlert"] div,
 [data-testid="stAlert"] span {
     color: #30243d !important;
+}
+
+/* SUCCESS MESSAGE */
+
+[data-testid="stAlert"][kind="success"] {
+    background: #eaf7ef !important;
+    border: 1px solid #9ed3b1 !important;
+}
+
+/* ERROR MESSAGE */
+
+[data-testid="stAlert"][kind="error"] {
+    background: #fff0f0 !important;
+    border: 1px solid #e6aaaa !important;
+}
+
+[data-testid="stAlert"][kind="error"] p,
+[data-testid="stAlert"][kind="error"] div,
+[data-testid="stAlert"][kind="error"] span {
+    color: #8b2020 !important;
+}
+
+/* INFO MESSAGE */
+
+[data-testid="stAlert"][kind="info"] {
+    background: #f0f4ff !important;
+    border: 1px solid #b8c9ed !important;
+}
+
+/* WARNING MESSAGE */
+
+[data-testid="stAlert"][kind="warning"] {
+    background: #fff7e8 !important;
+    border: 1px solid #e8d09a !important;
 }
 
 /* SIDEBAR */
@@ -202,8 +243,7 @@ st.sidebar.caption("CUSTOMER SUPPORT PLATFORM")
 
 page = st.sidebar.radio(
     "Navigation",
-    ["Home", "Chat Support", "Contact Us", "Support Dashboard"],
-    key="page"
+    ["Home", "Chat Support", "Contact Us", "Support Dashboard"]
 )
 
 st.sidebar.markdown("---")
