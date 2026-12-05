@@ -1,13 +1,16 @@
 
 
 import os
+import hmac
 from datetime import datetime
 
 import pandas as pd
 import streamlit as st
 
 
-# ---------------- PAGE CONFIG ----------------
+# ==================================================
+# PAGE CONFIGURATION
+# ==================================================
 
 st.set_page_config(
     page_title="HelpMate AI | Customer Support",
@@ -17,7 +20,9 @@ st.set_page_config(
 )
 
 
-# ---------------- SESSION DATA ----------------
+# ==================================================
+# SESSION STATE
+# ==================================================
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -25,11 +30,17 @@ if "messages" not in st.session_state:
 if "tickets" not in st.session_state:
     st.session_state.tickets = []
 
+if "page" not in st.session_state:
+    st.session_state.page = "Home"
 
-# ---------------- PROFESSIONAL DESIGN ----------------
+
+# ==================================================
+# PROFESSIONAL PURPLE DESIGN
+# ==================================================
 
 st.markdown("""
 <style>
+
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 html, body, [class*="css"] {
@@ -51,7 +62,7 @@ html, body, [class*="css"] {
     padding-bottom: 2rem;
 }
 
-/* HERO */
+/* HERO SECTION */
 
 .hero {
     background: linear-gradient(120deg, #38204f, #8055a6);
@@ -61,7 +72,7 @@ html, body, [class*="css"] {
 }
 
 .hero h1 {
-    color: white !important;
+    color: #ffffff !important;
     font-size: 42px;
     font-weight: 800;
 }
@@ -73,8 +84,8 @@ html, body, [class*="css"] {
 
 /* CARDS */
 
-.panel, .metric {
-    background: white;
+.metric {
+    background: #ffffff;
     border: 1px solid #e9e0f0;
     padding: 22px;
     border-radius: 18px;
@@ -91,7 +102,15 @@ html, body, [class*="css"] {
     margin-bottom: 0;
 }
 
-/* TEXT */
+.panel {
+    background: #ffffff;
+    border: 1px solid #e9e0f0;
+    padding: 24px;
+    border-radius: 18px;
+    margin-bottom: 16px;
+}
+
+/* GENERAL TEXT */
 
 h1, h2, h3, h4, p, label {
     color: #30243d;
@@ -105,18 +124,15 @@ h1, h2, h3, h4, p, label {
     background: #704994 !important;
     color: #ffffff !important;
     border: none !important;
-    border-radius: 10px;
-    font-weight: 600;
-    padding: 10px 16px;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    padding: 10px 16px !important;
 }
-
-/* Force all button text and icons to white */
 
 .stButton button *,
 .stFormSubmitButton button *,
 .stDownloadButton button * {
     color: #ffffff !important;
-    fill: #ffffff !important;
 }
 
 .stButton button:hover,
@@ -126,18 +142,23 @@ h1, h2, h3, h4, p, label {
     color: #ffffff !important;
 }
 
-/* INPUTS */
+/* INPUT FIELDS */
 
-input, textarea,
-[data-baseweb="select"] > div {
+input, textarea {
     background: #ffffff !important;
     color: #30243d !important;
+    border-color: #d9c9e7 !important;
 }
 
 input::placeholder,
 textarea::placeholder {
     color: #81768b !important;
     opacity: 1 !important;
+}
+
+[data-baseweb="select"] > div {
+    background: #ffffff !important;
+    color: #30243d !important;
 }
 
 /* CHAT MESSAGES */
@@ -151,9 +172,7 @@ textarea::placeholder {
 }
 
 [data-testid="stChatMessage"] p,
-[data-testid="stChatMessage"] div,
-[data-testid="stChatMessage"] span,
-[data-testid="stChatMessage"] li {
+[data-testid="stChatMessage"] span {
     color: #30243d !important;
 }
 
@@ -172,49 +191,49 @@ textarea::placeholder {
 
 /* ALL ALERT MESSAGES */
 
-[data-testid="stAlert"] {
-    background: #ffffff !important;
-    border: 1px solid #d9c9e7 !important;
+div[data-testid="stAlert"] {
+    background: #fff7e8 !important;
+    border: 1px solid #e8d09a !important;
     border-radius: 12px !important;
     padding: 14px !important;
 }
 
-[data-testid="stAlert"] p,
-[data-testid="stAlert"] div,
-[data-testid="stAlert"] span {
+div[data-testid="stAlert"] p,
+div[data-testid="stAlert"] span,
+div[data-testid="stAlert"] div {
     color: #30243d !important;
+    font-weight: 500 !important;
 }
 
-/* SUCCESS MESSAGE */
+/* SUCCESS */
 
-[data-testid="stAlert"][kind="success"] {
+div[data-testid="stAlert"][kind="success"] {
     background: #eaf7ef !important;
     border: 1px solid #9ed3b1 !important;
 }
 
-/* ERROR MESSAGE */
+/* ERROR */
 
-[data-testid="stAlert"][kind="error"] {
+div[data-testid="stAlert"][kind="error"] {
     background: #fff0f0 !important;
     border: 1px solid #e6aaaa !important;
 }
 
-[data-testid="stAlert"][kind="error"] p,
-[data-testid="stAlert"][kind="error"] div,
-[data-testid="stAlert"][kind="error"] span {
+div[data-testid="stAlert"][kind="error"] p,
+div[data-testid="stAlert"][kind="error"] span {
     color: #8b2020 !important;
 }
 
-/* INFO MESSAGE */
+/* INFO */
 
-[data-testid="stAlert"][kind="info"] {
+div[data-testid="stAlert"][kind="info"] {
     background: #f0f4ff !important;
     border: 1px solid #b8c9ed !important;
 }
 
-/* WARNING MESSAGE */
+/* WARNING */
 
-[data-testid="stAlert"][kind="warning"] {
+div[data-testid="stAlert"][kind="warning"] {
     background: #fff7e8 !important;
     border: 1px solid #e8d09a !important;
 }
@@ -232,25 +251,43 @@ textarea::placeholder {
 footer {
     visibility: hidden;
 }
+
 </style>
 """, unsafe_allow_html=True)
 
 
-# ---------------- SIDEBAR ----------------
+# ==================================================
+# SIDEBAR NAVIGATION
+# ==================================================
 
 st.sidebar.markdown("## 💜 HelpMate AI")
 st.sidebar.caption("CUSTOMER SUPPORT PLATFORM")
 
-page = st.sidebar.radio(
+pages = [
+    "Home",
+    "Chat Support",
+    "Contact Us",
+    "Support Dashboard"
+]
+
+if st.session_state.page not in pages:
+    st.session_state.page = "Home"
+
+st.sidebar.radio(
     "Navigation",
-    ["Home", "Chat Support", "Contact Us", "Support Dashboard"]
+    pages,
+    key="page"
 )
 
 st.sidebar.markdown("---")
 st.sidebar.caption("Smart support. Simple experience.")
 
+page = st.session_state.page
 
-# ---------------- CHATBOT ANSWER ENGINE ----------------
+
+# ==================================================
+# CHATBOT RESPONSE SYSTEM
+# ==================================================
 
 def get_answer(question):
 
@@ -258,18 +295,19 @@ def get_answer(question):
 
     # GREETINGS
 
-    if any(x in q for x in [
+    if any(word in q for word in [
         "hello", "hi", "hey", "namaste",
         "good morning", "good evening"
     ]):
         return (
             "Hello! 👋 Welcome to HelpMate AI.\n\n"
             "I'm here to help you with customer support, "
-            "payments, orders, account access and property enquiries.\n\n"
+            "payments, orders, refunds, account access "
+            "and property enquiries.\n\n"
             "How can I help you today?"
         )
 
-    # PROPERTY SUPPORT
+    # PROPERTY ENQUIRIES
 
     property_words = [
         "property", "plot", "site", "house", "flat",
@@ -278,7 +316,7 @@ def get_answer(question):
         "land", "home"
     ]
 
-    if any(x in q for x in property_words):
+    if any(word in q for word in property_words):
         return (
             "Sure! 🏡 I'd be happy to help with your property enquiry.\n\n"
             "I can help you with:\n\n"
@@ -290,13 +328,13 @@ def get_answer(question):
             "Please tell me your preferred location and budget.\n\n"
             "For available properties and confirmed site visits, "
             "please submit your details through our Contact Us page.\n\n"
-            "Note: This HelpMate demo does not yet connect to a live "
-            "property listings database."
+            "Note: This HelpMate demo does not yet connect to "
+            "a live property listings database."
         )
 
     # PRICING
 
-    if any(x in q for x in [
+    if any(word in q for word in [
         "price", "cost", "pricing", "fee", "charges"
     ]):
         return (
@@ -307,7 +345,7 @@ def get_answer(question):
 
     # REFUNDS
 
-    if any(x in q for x in [
+    if any(word in q for word in [
         "refund", "money back", "return"
     ]):
         return (
@@ -319,18 +357,18 @@ def get_answer(question):
 
     # ORDERS
 
-    if any(x in q for x in [
+    if any(word in q for word in [
         "order", "delivery", "shipping", "track"
     ]):
         return (
-            "For order and delivery updates, please submit your order "
-            "reference through the Contact Us form.\n\n"
+            "For order and delivery updates, please submit your "
+            "order reference through the Contact Us form.\n\n"
             "Our support team can review your request."
         )
 
     # ACCOUNT
 
-    if any(x in q for x in [
+    if any(word in q for word in [
         "account", "login", "password", "sign in"
     ]):
         return (
@@ -343,7 +381,7 @@ def get_answer(question):
 
     # PAYMENT
 
-    if any(x in q for x in [
+    if any(word in q for word in [
         "payment", "paid", "transaction", "upi"
     ]):
         return (
@@ -354,7 +392,7 @@ def get_answer(question):
 
     # CONTACT
 
-    if any(x in q for x in [
+    if any(word in q for word in [
         "contact", "phone", "email", "support", "agent"
     ]):
         return (
@@ -366,18 +404,18 @@ def get_answer(question):
 
     # THANK YOU
 
-    if any(x in q for x in ["thank", "thanks"]):
+    if any(word in q for word in ["thank", "thanks"]):
         return "You're welcome! 😊 I'm happy to help."
 
     # GOODBYE
 
-    if any(x in q for x in ["bye", "goodbye"]):
+    if any(word in q for word in ["bye", "goodbye"]):
         return (
             "Thank you for visiting HelpMate AI. "
             "Have a wonderful day! 💜"
         )
 
-    # DEFAULT RESPONSE
+    # DEFAULT
 
     return (
         "I'd like to help you with that. 😊\n\n"
@@ -387,7 +425,9 @@ def get_answer(question):
     )
 
 
-# ---------------- HOME PAGE ----------------
+# ==================================================
+# HOME PAGE
+# ==================================================
 
 if page == "Home":
 
@@ -402,9 +442,9 @@ if page == "Home":
     </div>
     """, unsafe_allow_html=True)
 
-    a, b, c = st.columns(3)
+    col1, col2, col3 = st.columns(3)
 
-    with a:
+    with col1:
         st.markdown("""
         <div class="metric">
             <h2>24/7</h2>
@@ -412,7 +452,7 @@ if page == "Home":
         </div>
         """, unsafe_allow_html=True)
 
-    with b:
+    with col2:
         st.markdown("""
         <div class="metric">
             <h2>01</h2>
@@ -420,7 +460,7 @@ if page == "Home":
         </div>
         """, unsafe_allow_html=True)
 
-    with c:
+    with col3:
         st.markdown("""
         <div class="metric">
             <h2>Easy</h2>
@@ -431,13 +471,14 @@ if page == "Home":
     st.write("")
     st.header("How can we help you?")
 
-    x, y = st.columns(2)
+    left, right = st.columns(2)
 
-    with x:
+    with left:
+
         st.markdown("""
         <div class="panel">
             <h3>💬 Chat Support</h3>
-            <p>Ask questions and get instant automated answers.</p>
+            <p>Ask questions and get automated answers.</p>
         </div>
         """, unsafe_allow_html=True)
 
@@ -445,11 +486,12 @@ if page == "Home":
             st.session_state.page = "Chat Support"
             st.rerun()
 
-    with y:
+    with right:
+
         st.markdown("""
         <div class="panel">
             <h3>📩 Contact Our Team</h3>
-            <p>Send your question to our customer support team.</p>
+            <p>Send your question to our support team.</p>
         </div>
         """, unsafe_allow_html=True)
 
@@ -487,7 +529,9 @@ if page == "Home":
             st.write(answer)
 
 
-# ---------------- CHAT SUPPORT PAGE ----------------
+# ==================================================
+# CHAT SUPPORT
+# ==================================================
 
 elif page == "Chat Support":
 
@@ -495,6 +539,7 @@ elif page == "Chat Support":
     st.caption("Your support assistant is ready to help.")
 
     if not st.session_state.messages:
+
         st.info(
             "Hello! 👋 Welcome to HelpMate AI.\n\n"
             "Ask me about payments, orders, refunds, account access "
@@ -529,7 +574,9 @@ elif page == "Chat Support":
         st.rerun()
 
 
-# ---------------- CONTACT US PAGE ----------------
+# ==================================================
+# CONTACT US
+# ==================================================
 
 elif page == "Contact Us":
 
@@ -569,9 +616,14 @@ elif page == "Contact Us":
 
         if submit:
 
+            valid_email = (
+                "@" in email
+                and "." in email.split("@")[-1]
+            )
+
             if (
                 not name.strip()
-                or "@" not in email
+                or not valid_email
                 or not message.strip()
             ):
 
@@ -587,7 +639,9 @@ elif page == "Contact Us":
                     "Email": email.strip(),
                     "Subject": subject,
                     "Message": message.strip(),
-                    "Date": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                    "Date": datetime.now().strftime(
+                        "%Y-%m-%d %H:%M"
+                    ),
                     "Status": "New"
                 }
 
@@ -600,17 +654,21 @@ elif page == "Contact Us":
                 st.info(
                     "Demo limitation: requests are currently stored "
                     "only during the active app session. "
-                    "Persistent database storage is a future upgrade."
+                    "Permanent database storage is a future upgrade."
                 )
 
 
-# ---------------- SUPPORT DASHBOARD ----------------
+# ==================================================
+# SUPPORT DASHBOARD
+# ==================================================
 
 elif page == "Support Dashboard":
 
     st.title("🔐 Support Dashboard")
 
-    st.caption("Private workspace for customer support requests.")
+    st.caption(
+        "Private workspace for customer support requests."
+    )
 
     admin_password = os.getenv("ADMIN_PASSWORD", "")
 
@@ -618,8 +676,8 @@ elif page == "Support Dashboard":
 
         st.warning(
             "Dashboard login is not configured yet. "
-            "Add ADMIN_PASSWORD in your Render environment variables "
-            "to activate it."
+            "Add ADMIN_PASSWORD in your Render environment "
+            "variables to activate it."
         )
 
     else:
@@ -629,68 +687,79 @@ elif page == "Support Dashboard":
             type="password"
         )
 
-        if entered_password == admin_password:
+        if entered_password:
 
-            st.success("Administrator access granted.")
+            if hmac.compare_digest(
+                entered_password,
+                admin_password
+            ):
 
-            tickets = st.session_state.tickets
+                st.success("Administrator access granted.")
 
-            a, b = st.columns(2)
+                tickets = st.session_state.tickets
 
-            with a:
-                st.metric("Total requests", len(tickets))
+                col1, col2 = st.columns(2)
 
-            with b:
-                st.metric(
-                    "New requests",
-                    sum(
+                with col1:
+                    st.metric(
+                        "Total requests",
+                        len(tickets)
+                    )
+
+                with col2:
+                    new_count = sum(
                         1 for ticket in tickets
                         if ticket["Status"] == "New"
                     )
-                )
 
-            if tickets:
+                    st.metric(
+                        "New requests",
+                        new_count
+                    )
 
-                df = pd.DataFrame(tickets)
+                st.subheader("Customer Requests")
 
-                st.subheader("Customer requests")
+                if tickets:
 
-                st.dataframe(
-                    df,
-                    use_container_width=True
-                )
+                    df = pd.DataFrame(tickets)
 
-                csv_data = df.to_csv(
-                    index=False
-                ).encode("utf-8")
+                    st.dataframe(
+                        df,
+                        use_container_width=True
+                    )
 
-                st.download_button(
-                    "⬇ Download support requests",
-                    data=csv_data,
-                    file_name="support_requests.csv",
-                    mime="text/csv"
-                )
+                    csv_data = df.to_csv(
+                        index=False
+                    ).encode("utf-8")
+
+                    st.download_button(
+                        "⬇ Download support requests",
+                        data=csv_data,
+                        file_name="support_requests.csv",
+                        mime="text/csv"
+                    )
+
+                else:
+
+                    st.info(
+                        "No support requests have been submitted yet."
+                    )
 
             else:
 
-                st.info(
-                    "No support requests have been submitted yet."
+                st.error(
+                    "Incorrect password. Please try again."
                 )
 
-        else:
 
-            st.info("Enter the correct admin password to continue.")
-
-
-# ---------------- FOOTER ----------------
+# ==================================================
+# FOOTER
+# ==================================================
 
 st.markdown("---")
 
-st.markdown(
-    """
-    <center>
+st.markdown("""
+<center>
     💜 HelpMate AI · Smart Support. Simple Experience.
-    </center>
-    """,
-    unsafe_allow_html=True
-)
+</center>
+""", unsafe_allow_html=True)
