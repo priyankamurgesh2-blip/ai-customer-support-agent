@@ -134,7 +134,7 @@ textarea::placeholder {
     opacity: 1 !important;
 }
 
-/* CHAT MESSAGE VISIBILITY */
+/* CHAT MESSAGES */
 
 [data-testid="stChatMessage"] {
     background: #ffffff !important;
@@ -162,6 +162,20 @@ textarea::placeholder {
 [data-testid="stChatInput"] textarea {
     color: #30243d !important;
     caret-color: #704994 !important;
+}
+
+/* SUCCESS, ERROR AND INFO MESSAGES */
+
+[data-testid="stAlert"] {
+    background: #ffffff !important;
+    border: 1px solid #d9c9e7 !important;
+    border-radius: 12px !important;
+}
+
+[data-testid="stAlert"] p,
+[data-testid="stAlert"] div,
+[data-testid="stAlert"] span {
+    color: #30243d !important;
 }
 
 /* SIDEBAR */
@@ -205,8 +219,8 @@ def get_answer(question):
     # GREETINGS
 
     if any(x in q for x in [
-        "hello", "hi", "hey", "namaste", "good morning",
-        "good evening"
+        "hello", "hi", "hey", "namaste",
+        "good morning", "good evening"
     ]):
         return (
             "Hello! 👋 Welcome to HelpMate AI.\n\n"
@@ -225,7 +239,6 @@ def get_answer(question):
     ]
 
     if any(x in q for x in property_words):
-
         return (
             "Sure! 🏡 I'd be happy to help with your property enquiry.\n\n"
             "I can help you with:\n\n"
@@ -313,17 +326,16 @@ def get_answer(question):
 
     # THANK YOU
 
-    if any(x in q for x in [
-        "thank", "thanks"
-    ]):
+    if any(x in q for x in ["thank", "thanks"]):
         return "You're welcome! 😊 I'm happy to help."
 
     # GOODBYE
 
-    if any(x in q for x in [
-        "bye", "goodbye"
-    ]):
-        return "Thank you for visiting HelpMate AI. Have a wonderful day! 💜"
+    if any(x in q for x in ["bye", "goodbye"]):
+        return (
+            "Thank you for visiting HelpMate AI. "
+            "Have a wonderful day! 💜"
+        )
 
     # DEFAULT RESPONSE
 
@@ -408,20 +420,26 @@ if page == "Home":
     st.subheader("Frequently Asked Questions")
 
     faqs = [
-        ("How can I get support?",
-         "Visit our Chat Support or Contact Us page."),
-
-        ("How do refunds work?",
-         "Submit your refund request through our Contact Us form."),
-
-        ("How can I track an order?",
-         "Share your order details through our Contact Us form."),
-
-        ("What if I cannot log in?",
-         "Try resetting your password or contact our support team."),
-
-        ("Can I ask about properties?",
-         "Yes. Ask about plots, flats, houses, locations or site visits.")
+        (
+            "How can I get support?",
+            "Visit our Chat Support or Contact Us page."
+        ),
+        (
+            "How do refunds work?",
+            "Submit your refund request through our Contact Us form."
+        ),
+        (
+            "How can I track an order?",
+            "Share your order details through our Contact Us form."
+        ),
+        (
+            "What if I cannot log in?",
+            "Try resetting your password or contact our support team."
+        ),
+        (
+            "Can I ask about properties?",
+            "Yes. Ask about plots, flats, houses, locations or site visits."
+        )
     ]
 
     for question, answer in faqs:
@@ -443,14 +461,10 @@ elif page == "Chat Support":
             "or property-related enquiries."
         )
 
-    # DISPLAY CHAT HISTORY
-
     for message in st.session_state.messages:
 
         with st.chat_message(message["role"]):
             st.write(message["content"])
-
-    # CHAT INPUT
 
     prompt = st.chat_input("Type your question here...")
 
