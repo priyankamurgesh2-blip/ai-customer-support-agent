@@ -29,9 +29,14 @@ DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 
 def get_connection():
     if not DATABASE_URL:
-        raise RuntimeError("DATABASE_URL is missing in Render Environment.")
+        raise RuntimeError(
+            "DATABASE_URL is missing in Render Environment."
+        )
 
-    return psycopg.connect(DATABASE_URL, connect_timeout=10)
+    return psycopg.connect(
+        DATABASE_URL,
+        connect_timeout=10,
+    )
 
 
 def init_database():
@@ -95,6 +100,11 @@ def get_tickets():
 
 
 def update_ticket_status(ticket_id, status):
+    allowed_statuses = ["New", "In Progress", "Resolved"]
+
+    if status not in allowed_statuses:
+        raise ValueError("Invalid ticket status.")
+
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute("""
@@ -125,10 +135,16 @@ if "page" not in st.session_state:
     st.session_state.page = "Home"
 
 if "nav_choice" not in st.session_state:
-    st.session_state.nav_choice = st.session_state.page
+    st.session_state.nav_choice = "Home"
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
+
+if "admin_authenticated" not in st.session_state:
+    st.session_state.admin_authenticated = False
+
+if "login_error" not in st.session_state:
+    st.session_state.login_error = False
 
 
 def sync_navigation():
@@ -138,6 +154,28 @@ def sync_navigation():
 def navigate_to(target):
     st.session_state.page = target
     st.session_state.nav_choice = target
+
+
+def logout_admin():
+    st.session_state.admin_authenticated = False
+    st.session_state.login_error = False
+
+
+def authenticate_admin():
+    admin_password = os.getenv("ADMIN_PASSWORD", "")
+    entered_password = st.session_state.get(
+        "admin_password_input", ""
+    )
+
+    if admin_password and hmac.compare_digest(
+        entered_password,
+        admin_password,
+    ):
+        st.session_state.admin_authenticated = True
+        st.session_state.login_error = False
+    else:
+        st.session_state.admin_authenticated = False
+        st.session_state.login_error = True
 
 
 # =====================================================
@@ -396,7 +434,9 @@ def show_message(message, kind="info"):
     if kind not in ["success", "error", "warning", "info"]:
         kind = "info"
 
-    safe_message = html.escape(str(message)).replace("\n", "<br>")
+    safe_message = html.escape(
+        str(message)
+    ).replace("\n", "<br>")
 
     st.markdown(
         f'<div class="hm-message hm-{kind}">{safe_message}</div>',
@@ -407,21 +447,36 @@ def show_message(message, kind="info"):
 # =====================================================
 # 6. CHATBOT REPLY LOGIC
 # =====================================================
+def contains_keyword(text, keywords):
+    for keyword in keywords:
+        if " " in keyword:
+            if keyword in text:
+                return True
+        else:
+            if re.search(
+                r"\b" + re.escape(keyword) + r"\b",
+                text,
+            ):
+                return True
+
+    return False
+
+
 def get_bot_reply(user_text):
     text = user_text.lower().strip()
 
-    if any(word in text for word in [
+    if contains_keyword(text, [
         "hi", "hello", "hey", "good morning",
-        "good afternoon", "good evening"
+        "good afternoon", "good evening",
     ]):
         return (
             "Hello! 👋 Welcome to HelpMate AI. "
             "How can I help you today?"
         )
 
-    if any(word in text for word in [
+    if contains_keyword(text, [
         "price", "pricing", "cost", "plan",
-        "subscription", "fee"
+        "subscription", "fee",
     ]):
         return (
             "For pricing information, please share which product or "
@@ -431,11 +486,12 @@ def get_bot_reply(user_text):
 
     refund_phrases = [
         "refund", "refound", "refunded", "refunding", "refnd",
-        "money back", "moneyback", "return", "return my money",
-        "get my money back", "want my money back", "cancel and refund",
+        "money back", "moneyback", "return",
+        "return my money", "get my money back",
+        "want my money back", "cancel and refund",
     ]
 
-    if any(phrase in text for phrase in refund_phrases):
+    if contains_keyword(text, refund_phrases):
         return (
             "I'm sorry you are facing a refund issue. 💜 Refund eligibility "
             "depends on the order and applicable service terms. Please "
@@ -444,8 +500,9 @@ def get_bot_reply(user_text):
             "your request."
         )
 
-    if any(word in text for word in [
-        "order", "delivery", "tracking", "shipment", "package"
+    if contains_keyword(text, [
+        "order", "delivery", "tracking",
+        "shipment", "package",
     ]):
         return (
             "I can help with order questions. Please keep your order ID "
@@ -453,8 +510,9 @@ def get_bot_reply(user_text):
             "member to check."
         )
 
-    if any(word in text for word in [
-        "login", "log in", "password", "account", "sign in"
+    if contains_keyword(text, [
+        "login", "log in", "password",
+        "account", "sign in",
     ]):
         return (
             "For login or account access issues, check your email and "
@@ -462,8 +520,9 @@ def get_bot_reply(user_text):
             "support team so they can assist you securely."
         )
 
-    if any(word in text for word in [
-        "payment", "paid", "transaction", "billing", "invoice"
+    if contains_keyword(text, [
+        "payment", "paid", "transaction",
+        "billing", "invoice",
     ]):
         return (
             "For payment or billing issues, please share the transaction "
@@ -471,8 +530,9 @@ def get_bot_reply(user_text):
             "your password, PIN, or full card details."
         )
 
-    if any(word in text for word in [
-        "contact", "support team", "human", "agent", "person"
+    if contains_keyword(text, [
+        "contact", "support team", "human",
+        "agent", "person",
     ]):
         return (
             "You can reach our team using the Contact Us page. Submit "
@@ -480,19 +540,19 @@ def get_bot_reply(user_text):
             "be saved for the support team."
         )
 
-    if any(word in text for word in ["thank", "thanks"]):
+    if contains_keyword(text, ["thank", "thanks"]):
         return (
             "You're welcome! 😊 I'm happy to help. "
             "Is there anything else?"
         )
 
-    if any(word in text for word in ["bye", "goodbye", "see you"]):
+    if contains_keyword(text, ["bye", "goodbye", "see you"]):
         return (
             "Goodbye! 👋 Thank you for using HelpMate AI. "
             "Have a great day!"
         )
 
-    if any(word in text for word in ["help", "what can you do"]):
+    if contains_keyword(text, ["help", "what can you do"]):
         return (
             "I can help with common questions about pricing, refunds, "
             "orders, payments, and account access. For anything specific, "
@@ -563,10 +623,13 @@ if page == "Home":
         </div>
         """, unsafe_allow_html=True)
 
-        if st.button("Start a Conversation →", key="home_chat",
-                     use_container_width=True):
-            navigate_to("Chat Support")
-            st.rerun()
+        st.button(
+            "Start a Conversation →",
+            key="home_chat",
+            use_container_width=True,
+            on_click=navigate_to,
+            args=("Chat Support",),
+        )
 
     with col2:
         st.markdown("""
@@ -577,10 +640,13 @@ if page == "Home":
         </div>
         """, unsafe_allow_html=True)
 
-        if st.button("Submit a Request →", key="home_contact",
-                     use_container_width=True):
-            navigate_to("Contact Us")
-            st.rerun()
+        st.button(
+            "Submit a Request →",
+            key="home_contact",
+            use_container_width=True,
+            on_click=navigate_to,
+            args=("Contact Us",),
+        )
 
     with col3:
         st.markdown("""
@@ -591,10 +657,13 @@ if page == "Home":
         </div>
         """, unsafe_allow_html=True)
 
-        if st.button("Open Dashboard →", key="home_dashboard",
-                     use_container_width=True):
-            navigate_to("Support Dashboard")
-            st.rerun()
+        st.button(
+            "Open Dashboard →",
+            key="home_dashboard",
+            use_container_width=True,
+            on_click=navigate_to,
+            args=("Support Dashboard",),
+        )
 
     st.markdown("")
     st.markdown("## Why HelpMate AI?")
@@ -679,8 +748,10 @@ elif page == "Chat Support":
 
     if send:
         if not user_message.strip():
-            show_message("Please type a message first.", "warning")
-
+            show_message(
+                "Please type a message first.",
+                "warning",
+            )
         else:
             st.session_state.messages.append({
                 "role": "user",
@@ -711,9 +782,11 @@ elif page == "Contact Us":
     """, unsafe_allow_html=True)
 
     st.markdown("## Submit a Support Request")
-    st.write("Please provide your details so our team can assist you.")
+    st.write(
+        "Please provide your details so our team can assist you."
+    )
 
-    with st.form("contact_form", clear_on_submit=True):
+    with st.form("contact_form", clear_on_submit=False):
 
         name = st.text_input(
             "Full Name",
@@ -814,128 +887,166 @@ elif page == "Support Dashboard":
             "warning",
         )
 
-    else:
-        entered_password = st.text_input(
-            "Admin Password",
-            type="password",
-            placeholder="Enter admin password",
+    elif not st.session_state.admin_authenticated:
+
+        st.markdown("## Staff Login")
+        st.write(
+            "Enter your administrator password to access customer tickets."
         )
 
-        if entered_password and hmac.compare_digest(
-            entered_password,
-            admin_password,
-        ):
-            show_message("Admin access granted.", "success")
+        with st.form("admin_login_form"):
+            st.text_input(
+                "Admin Password",
+                type="password",
+                placeholder="Enter admin password",
+                key="admin_password_input",
+            )
 
-            try:
-                tickets_df = get_tickets()
+            login_button = st.form_submit_button(
+                "Sign In",
+                type="primary",
+                use_container_width=True,
+            )
 
-                total = len(tickets_df)
+        if login_button:
+            authenticate_admin()
+            st.rerun()
 
-                new_count = (
-                    int((tickets_df["Status"] == "New").sum())
-                    if total else 0
+        if st.session_state.login_error:
+            show_message(
+                "Incorrect admin password. Please try again.",
+                "error",
+            )
+
+    else:
+        top_left, top_right = st.columns([4, 1])
+
+        with top_left:
+            show_message(
+                "Admin access granted.",
+                "success",
+            )
+
+        with top_right:
+            st.button(
+                "Log Out",
+                use_container_width=True,
+                on_click=logout_admin,
+            )
+
+        try:
+            tickets_df = get_tickets()
+
+            total = len(tickets_df)
+
+            new_count = (
+                int((tickets_df["Status"] == "New").sum())
+                if total else 0
+            )
+
+            in_progress = (
+                int((tickets_df["Status"] == "In Progress").sum())
+                if total else 0
+            )
+
+            resolved = (
+                int((tickets_df["Status"] == "Resolved").sum())
+                if total else 0
+            )
+
+            m1, m2, m3, m4 = st.columns(4)
+
+            with m1:
+                st.markdown(
+                    f'<div class="metric"><h2>{total}</h2>'
+                    '<p>Total Tickets</p></div>',
+                    unsafe_allow_html=True,
                 )
 
-                in_progress = (
-                    int((tickets_df["Status"] == "In Progress").sum())
-                    if total else 0
+            with m2:
+                st.markdown(
+                    f'<div class="metric"><h2>{new_count}</h2>'
+                    '<p>New Tickets</p></div>',
+                    unsafe_allow_html=True,
                 )
 
-                resolved = (
-                    int((tickets_df["Status"] == "Resolved").sum())
-                    if total else 0
+            with m3:
+                st.markdown(
+                    f'<div class="metric"><h2>{in_progress}</h2>'
+                    '<p>In Progress</p></div>',
+                    unsafe_allow_html=True,
                 )
 
-                m1, m2, m3, m4 = st.columns(4)
+            with m4:
+                st.markdown(
+                    f'<div class="metric"><h2>{resolved}</h2>'
+                    '<p>Resolved</p></div>',
+                    unsafe_allow_html=True,
+                )
 
-                with m1:
-                    st.markdown(
-                        f'<div class="metric"><h2>{total}</h2>'
-                        '<p>Total Tickets</p></div>',
-                        unsafe_allow_html=True,
-                    )
+            st.markdown("## Customer Tickets")
 
-                with m2:
-                    st.markdown(
-                        f'<div class="metric"><h2>{new_count}</h2>'
-                        '<p>New Tickets</p></div>',
-                        unsafe_allow_html=True,
-                    )
+            if tickets_df.empty:
+                show_message(
+                    "No support tickets have been submitted yet.",
+                    "info",
+                )
 
-                with m3:
-                    st.markdown(
-                        f'<div class="metric"><h2>{in_progress}</h2>'
-                        '<p>In Progress</p></div>',
-                        unsafe_allow_html=True,
-                    )
+            else:
+                st.dataframe(
+                    tickets_df.drop(columns=["Message"]),
+                    use_container_width=True,
+                    hide_index=True,
+                )
 
-                with m4:
-                    st.markdown(
-                        f'<div class="metric"><h2>{resolved}</h2>'
-                        '<p>Resolved</p></div>',
-                        unsafe_allow_html=True,
-                    )
+                st.markdown("## View and Update a Ticket")
 
-                st.markdown("## Customer Tickets")
+                ticket_ids = tickets_df["Ticket ID"].tolist()
 
-                if tickets_df.empty:
-                    show_message(
-                        "No support tickets have been submitted yet.",
-                        "info",
-                    )
+                selected_id = st.selectbox(
+                    "Select Ticket ID",
+                    ticket_ids,
+                )
 
-                else:
-                    st.dataframe(
-                        tickets_df.drop(columns=["Message"]),
-                        use_container_width=True,
-                        hide_index=True,
-                    )
+                selected_ticket = tickets_df[
+                    tickets_df["Ticket ID"] == selected_id
+                ].iloc[0]
 
-                    st.markdown("## View and Update a Ticket")
+                st.markdown("### Ticket Details")
 
-                    ticket_ids = tickets_df["Ticket ID"].tolist()
+                st.write(f"**Name:** {selected_ticket['Name']}")
+                st.write(f"**Email:** {selected_ticket['Email']}")
+                st.write(f"**Subject:** {selected_ticket['Subject']}")
+                st.write(f"**Message:** {selected_ticket['Message']}")
+                st.write(
+                    f"**Current Status:** {selected_ticket['Status']}"
+                )
 
-                    selected_id = st.selectbox(
-                        "Select Ticket ID",
-                        ticket_ids,
-                    )
+                status_options = [
+                    "New",
+                    "In Progress",
+                    "Resolved",
+                ]
 
-                    selected_ticket = tickets_df[
-                        tickets_df["Ticket ID"] == selected_id
-                    ].iloc[0]
+                current_status = selected_ticket["Status"]
 
-                    st.markdown("### Ticket Details")
+                status_index = (
+                    status_options.index(current_status)
+                    if current_status in status_options else 0
+                )
 
-                    st.write(f"**Name:** {selected_ticket['Name']}")
-                    st.write(f"**Email:** {selected_ticket['Email']}")
-                    st.write(f"**Subject:** {selected_ticket['Subject']}")
-                    st.write(f"**Message:** {selected_ticket['Message']}")
-                    st.write(f"**Current Status:** {selected_ticket['Status']}")
+                new_status = st.selectbox(
+                    "Update Status",
+                    status_options,
+                    index=status_index,
+                    key=f"status_{selected_id}",
+                )
 
-                    status_options = [
-                        "New",
-                        "In Progress",
-                        "Resolved",
-                    ]
-
-                    current_status = selected_ticket["Status"]
-
-                    status_index = (
-                        status_options.index(current_status)
-                        if current_status in status_options else 0
-                    )
-
-                    new_status = st.selectbox(
-                        "Update Status",
-                        status_options,
-                        index=status_index,
-                    )
-
-                    if st.button(
-                        "Save Ticket Status",
-                        type="primary",
-                    ):
+                if st.button(
+                    "Save Ticket Status",
+                    type="primary",
+                ):
+                    try:
                         update_ticket_status(
                             selected_id,
                             new_status,
@@ -948,28 +1059,29 @@ elif page == "Support Dashboard":
 
                         st.rerun()
 
-                    csv_data = tickets_df.to_csv(
-                        index=False
-                    ).encode("utf-8")
+                    except Exception:
+                        show_message(
+                            "Could not update the ticket status. "
+                            "Please try again.",
+                            "error",
+                        )
 
-                    st.download_button(
-                        "Download Tickets CSV",
-                        data=csv_data,
-                        file_name="helpmate_tickets.csv",
-                        mime="text/csv",
-                        use_container_width=True,
-                    )
+                csv_data = tickets_df.to_csv(
+                    index=False
+                ).encode("utf-8")
 
-            except Exception:
-                show_message(
-                    "Could not load tickets from the database. "
-                    "Please check DATABASE_URL in Render Environment.",
-                    "error",
+                st.download_button(
+                    "Download Tickets CSV",
+                    data=csv_data,
+                    file_name="helpmate_tickets.csv",
+                    mime="text/csv",
+                    use_container_width=True,
                 )
 
-        elif entered_password:
+        except Exception:
             show_message(
-                "Incorrect admin password. Please try again.",
+                "Could not load tickets from the database. "
+                "Please check DATABASE_URL in Render Environment.",
                 "error",
             )
 
