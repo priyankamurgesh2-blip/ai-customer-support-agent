@@ -436,11 +436,19 @@ elif page == "Chat Support":
                 "help through the Contact Us page."
             )
 
-        if any(word in text for word in ["refund", "money back", "return"]):
+        # Recognize common refund requests, including frequent spelling mistakes.
+        refund_phrases = [
+            "refund", "refound", "refunded", "refunding", "refnd",
+            "money back", "moneyback", "return", "return my money",
+            "get my money back", "want my money back", "cancel and refund",
+        ]
+        if any(phrase in text for phrase in refund_phrases):
             return (
-                "I'm sorry you are facing an issue. Refund eligibility can "
-                "depend on the order and service terms. Please submit your "
-                "order details through Contact Us so our team can review it."
+                "I'm sorry you are facing a refund issue. 💜 Refund eligibility "
+                "depends on the order and the applicable service terms. Please "
+                "open Contact Us, choose Refund Request, and share your order "
+                "ID and a short description. Our support team can review your "
+                "request and guide you on the next steps."
             )
 
         if any(word in text for word in ["order", "delivery", "tracking",
