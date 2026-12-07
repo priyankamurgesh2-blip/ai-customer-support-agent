@@ -120,6 +120,7 @@ def show_message(message, kind="info"):
     safe_message = html.escape(str(message)).replace("\n", "<br>")
     allowed = {"success", "error", "warning", "info"}
     kind = kind if kind in allowed else "info"
+
     st.markdown(
         f'<div class="hm-message hm-{kind}">{safe_message}</div>',
         unsafe_allow_html=True,
@@ -192,7 +193,7 @@ st.markdown(
     }
 
     .metric p {
-        color: #80748b !important;
+        color: #594d63 !important;
         margin: 5px 0 0 0;
     }
 
@@ -209,8 +210,12 @@ st.markdown(
         margin-top: 0;
     }
 
+    .feature-card p {
+        color: #594d63 !important;
+    }
+
     .muted {
-        color: #80748b !important;
+        color: #594d63 !important;
     }
 
     .hm-message {
@@ -223,25 +228,25 @@ st.markdown(
 
     .hm-success {
         background: #eaf7ef;
-        color: #17643a;
+        color: #17643a !important;
         border-color: #b9e4c8;
     }
 
     .hm-error {
         background: #fff0f0;
-        color: #9b2424;
+        color: #9b2424 !important;
         border-color: #f0c1c1;
     }
 
     .hm-warning {
         background: #fff7e8;
-        color: #80520a;
+        color: #80520a !important;
         border-color: #f1d7a4;
     }
 
     .hm-info {
         background: #f0eafa;
-        color: #563777;
+        color: #563777 !important;
         border-color: #d8c8eb;
     }
 
@@ -287,10 +292,18 @@ st.markdown(
 
     [data-testid="stSidebar"] {
         background: #f0eafa;
+        border-right: 1px solid #e1d5ed;
     }
 
     [data-testid="stSidebar"] * {
         color: #30243d;
+    }
+
+    [data-testid="stSidebar"] button {
+        width: 100%;
+        border-radius: 10px !important;
+        text-align: left !important;
+        margin-bottom: 7px;
     }
 
     .chat-user {
@@ -315,9 +328,17 @@ st.markdown(
     }
 
     @media (max-width: 700px) {
-        .hero { padding: 28px 22px; }
-        .hero h1 { font-size: 30px; }
-        .block-container { padding-top: 1rem; }
+        .hero {
+            padding: 28px 22px;
+        }
+
+        .hero h1 {
+            font-size: 30px;
+        }
+
+        .block-container {
+            padding-top: 1rem;
+        }
     }
     </style>
     """,
@@ -326,22 +347,49 @@ st.markdown(
 
 
 # =========================================================
-# VISIBLE MAIN-PAGE NAVIGATION
-# Navigation is placed in the page itself so it works even when
-# Streamlit's sidebar is collapsed or its toggle is hard to see.
+# LEFT SIDEBAR NAVIGATION
 # =========================================================
-st.markdown("## 💜 HelpMate AI")
-st.caption("Customer Support Assistant")
-nav_cols = st.columns(4)
 nav_items = [
     ("🏠 Home", "Home"),
     ("💬 Chat Support", "Chat Support"),
     ("✉️ Contact Us", "Contact Us"),
     ("📊 Support Dashboard", "Support Dashboard"),
 ]
+
+with st.sidebar:
+    st.markdown("## 💜 HelpMate AI")
+    st.caption("Customer Support Assistant")
+    st.markdown("---")
+    st.markdown("### Navigation")
+
+    for nav_label, target_page in nav_items:
+        if st.button(
+            nav_label,
+            key=f"sidebar_{target_page}",
+            use_container_width=True,
+        ):
+            st.session_state.page = target_page
+            st.rerun()
+
+    st.markdown("---")
+    st.caption("Care • Support • Confidence")
+
+
+# =========================================================
+# TOP NAVIGATION
+# =========================================================
+st.markdown("## 💜 HelpMate AI")
+st.caption("Customer Support Assistant")
+
+nav_cols = st.columns(4)
+
 for col, (label, target_page) in zip(nav_cols, nav_items):
     with col:
-        if st.button(label, key=f"nav_{target_page}", use_container_width=True):
+        if st.button(
+            label,
+            key=f"top_{target_page}",
+            use_container_width=True,
+        ):
             st.session_state.page = target_page
             st.rerun()
 
@@ -353,6 +401,7 @@ st.markdown("---")
 # HOME
 # =========================================================
 if page == "Home":
+
     st.markdown(
         """
         <div class="hero">
@@ -365,12 +414,14 @@ if page == "Home":
     )
 
     st.markdown("## Support made simple")
+
     st.write(
         "Get quick answers to common questions or send a message to "
         "our support team. We make it easier to get the help you need."
     )
 
     c1, c2, c3 = st.columns(3)
+
     with c1:
         st.markdown(
             """
@@ -382,6 +433,7 @@ if page == "Home":
             """,
             unsafe_allow_html=True,
         )
+
     with c2:
         st.markdown(
             """
@@ -393,6 +445,7 @@ if page == "Home":
             """,
             unsafe_allow_html=True,
         )
+
     with c3:
         st.markdown(
             """
@@ -407,13 +460,16 @@ if page == "Home":
 
     st.markdown("")
     st.markdown("### Need help right now?")
-    st.write("Choose **Chat Support** or **Contact Us** from the sidebar to get started.")
+    st.write(
+        "Choose **Chat Support** or **Contact Us** from the navigation menu."
+    )
 
 
 # =========================================================
 # CHAT SUPPORT
 # =========================================================
 elif page == "Chat Support":
+
     st.markdown(
         """
         <div class="hero">
@@ -427,26 +483,31 @@ elif page == "Chat Support":
     def get_bot_reply(user_text):
         text = user_text.lower().strip()
 
-        if any(word in text for word in ["hi", "hello", "hey", "good morning",
-                                         "good afternoon", "good evening"]):
+        if any(word in text for word in [
+            "hi", "hello", "hey", "good morning",
+            "good afternoon", "good evening"
+        ]):
             return (
-                "Hello! 👋 Welcome to HelpMate AI. How can I help you today?"
+                "Hello! 👋 Welcome to HelpMate AI. "
+                "How can I help you today?"
             )
 
-        if any(word in text for word in ["price", "pricing", "cost", "plan",
-                                         "subscription", "fee"]):
+        if any(word in text for word in [
+            "price", "pricing", "cost", "plan",
+            "subscription", "fee"
+        ]):
             return (
                 "For pricing information, please share which product or "
                 "service you are asking about. Our support team can also "
                 "help through the Contact Us page."
             )
 
-        # Recognize common refund requests, including frequent spelling mistakes.
         refund_phrases = [
             "refund", "refound", "refunded", "refunding", "refnd",
             "money back", "moneyback", "return", "return my money",
             "get my money back", "want my money back", "cancel and refund",
         ]
+
         if any(phrase in text for phrase in refund_phrases):
             return (
                 "I'm sorry you are facing a refund issue. 💜 Refund eligibility "
@@ -456,32 +517,40 @@ elif page == "Chat Support":
                 "request and guide you on the next steps."
             )
 
-        if any(word in text for word in ["order", "delivery", "tracking",
-                                         "shipment", "package"]):
+        if any(word in text for word in [
+            "order", "delivery", "tracking",
+            "shipment", "package"
+        ]):
             return (
                 "I can help with order questions. Please keep your order ID "
                 "ready and send the details through Contact Us for a team "
                 "member to check."
             )
 
-        if any(word in text for word in ["login", "log in", "password",
-                                         "account", "sign in"]):
+        if any(word in text for word in [
+            "login", "log in", "password",
+            "account", "sign in"
+        ]):
             return (
                 "For login or account access issues, try checking your email "
                 "and password first. If the issue continues, contact our "
                 "support team so they can assist you securely."
             )
 
-        if any(word in text for word in ["payment", "paid", "transaction",
-                                         "billing", "invoice"]):
+        if any(word in text for word in [
+            "payment", "paid", "transaction",
+            "billing", "invoice"
+        ]):
             return (
                 "For payment or billing issues, please share the transaction "
                 "date and reference details through Contact Us. Never share "
                 "your password, PIN, or full card details."
             )
 
-        if any(word in text for word in ["contact", "support team",
-                                         "human", "agent", "person"]):
+        if any(word in text for word in [
+            "contact", "support team",
+            "human", "agent", "person"
+        ]):
             return (
                 "You can reach our team using the Contact Us page. Submit "
                 "your name, email, subject, and message. Your request will "
@@ -489,10 +558,16 @@ elif page == "Chat Support":
             )
 
         if any(word in text for word in ["thank", "thanks"]):
-            return "You're welcome! 😊 I'm happy to help. Is there anything else?"
+            return (
+                "You're welcome! 😊 I'm happy to help. "
+                "Is there anything else?"
+            )
 
         if any(word in text for word in ["bye", "goodbye", "see you"]):
-            return "Goodbye! 👋 Thank you for using HelpMate AI. Have a great day!"
+            return (
+                "Goodbye! 👋 Thank you for using HelpMate AI. "
+                "Have a great day!"
+            )
 
         if any(word in text for word in ["help", "what can you do"]):
             return (
@@ -512,7 +587,10 @@ elif page == "Chat Support":
         st.rerun()
 
     for message in st.session_state.messages:
-        safe_text = html.escape(message["content"]).replace("\n", "<br>")
+        safe_text = html.escape(
+            message["content"]
+        ).replace("\n", "<br>")
+
         if message["role"] == "user":
             st.markdown(
                 f'<div class="chat-user">{safe_text}</div>',
@@ -529,19 +607,33 @@ elif page == "Chat Support":
             "Your message",
             placeholder="Type your question here...",
         )
-        send = st.form_submit_button("Send Message", type="primary")
+
+        send = st.form_submit_button(
+            "Send Message",
+            type="primary",
+        )
 
     if send:
         if not user_message.strip():
             show_message("Please type a message first.", "warning")
+
         else:
             st.session_state.messages.append(
-                {"role": "user", "content": user_message.strip()}
+                {
+                    "role": "user",
+                    "content": user_message.strip(),
+                }
             )
+
             reply = get_bot_reply(user_message)
+
             st.session_state.messages.append(
-                {"role": "assistant", "content": reply}
+                {
+                    "role": "assistant",
+                    "content": reply,
+                }
             )
+
             st.rerun()
 
 
@@ -549,6 +641,7 @@ elif page == "Chat Support":
 # CONTACT US
 # =========================================================
 elif page == "Contact Us":
+
     st.markdown(
         """
         <div class="hero">
@@ -564,8 +657,17 @@ elif page == "Contact Us":
     st.markdown("### Submit a support request")
 
     with st.form("contact_form", clear_on_submit=True):
-        name = st.text_input("Full Name", placeholder="Enter your name")
-        email = st.text_input("Email Address", placeholder="you@example.com")
+
+        name = st.text_input(
+            "Full Name",
+            placeholder="Enter your name",
+        )
+
+        email = st.text_input(
+            "Email Address",
+            placeholder="you@example.com",
+        )
+
         subject = st.selectbox(
             "Subject",
             [
@@ -578,11 +680,13 @@ elif page == "Contact Us":
                 "Other",
             ],
         )
+
         message = st.text_area(
             "Your Message",
             placeholder="Describe how we can help you...",
             height=140,
         )
+
         submitted = st.form_submit_button(
             "Submit Request",
             type="primary",
@@ -597,16 +701,35 @@ elif page == "Contact Us":
         message = message.strip()
 
         if not name or not email or not message:
-            show_message("Please fill in your name, email, and message.", "warning")
-        elif not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
-            show_message("Please enter a valid email address.", "error")
+            show_message(
+                "Please fill in your name, email, and message.",
+                "warning",
+            )
+
+        elif not re.match(
+            r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+            email,
+        ):
+            show_message(
+                "Please enter a valid email address.",
+                "error",
+            )
+
         else:
             try:
-                ticket_id = save_ticket(name, email, subject, message)
+                ticket_id = save_ticket(
+                    name,
+                    email,
+                    subject,
+                    message,
+                )
+
                 show_message(
-                    f"Your request was submitted successfully! Ticket ID: #{ticket_id}",
+                    f"Your request was submitted successfully! "
+                    f"Ticket ID: #{ticket_id}",
                     "success",
                 )
+
             except Exception:
                 show_message(
                     "We could not save your request right now. Please try again "
@@ -619,6 +742,7 @@ elif page == "Contact Us":
 # SUPPORT DASHBOARD
 # =========================================================
 elif page == "Support Dashboard":
+
     st.markdown(
         """
         <div class="hero">
@@ -630,12 +754,14 @@ elif page == "Support Dashboard":
     )
 
     admin_password = os.getenv("ADMIN_PASSWORD", "")
+
     if not admin_password:
         show_message(
             "Admin access is not configured yet. Add ADMIN_PASSWORD in "
             "Render → Environment to protect this dashboard.",
             "warning",
         )
+
     else:
         entered_password = st.text_input(
             "Admin Password",
@@ -644,55 +770,78 @@ elif page == "Support Dashboard":
         )
 
         if entered_password and hmac.compare_digest(
-            entered_password, admin_password
+            entered_password,
+            admin_password,
         ):
-            st.success("Admin access granted.")
+
+            show_message(
+                "Admin access granted.",
+                "success",
+            )
 
             try:
                 tickets_df = get_tickets()
 
                 total = len(tickets_df)
+
                 new_count = (
                     int((tickets_df["Status"] == "New").sum())
                     if total else 0
                 )
+
                 in_progress = (
                     int((tickets_df["Status"] == "In Progress").sum())
                     if total else 0
                 )
+
                 resolved = (
                     int((tickets_df["Status"] == "Resolved").sum())
                     if total else 0
                 )
 
                 m1, m2, m3, m4 = st.columns(4)
+
                 with m1:
                     st.markdown(
-                        f'<div class="metric"><h2>{total}</h2><p>Total Tickets</p></div>',
+                        f'<div class="metric"><h2>{total}</h2>'
+                        f'<p>Total Tickets</p></div>',
                         unsafe_allow_html=True,
                     )
+
                 with m2:
                     st.markdown(
-                        f'<div class="metric"><h2>{new_count}</h2><p>New</p></div>',
+                        f'<div class="metric"><h2>{new_count}</h2>'
+                        f'<p>New</p></div>',
                         unsafe_allow_html=True,
                     )
+
                 with m3:
                     st.markdown(
-                        f'<div class="metric"><h2>{in_progress}</h2><p>In Progress</p></div>',
+                        f'<div class="metric"><h2>{in_progress}</h2>'
+                        f'<p>In Progress</p></div>',
                         unsafe_allow_html=True,
                     )
+
                 with m4:
                     st.markdown(
-                        f'<div class="metric"><h2>{resolved}</h2><p>Resolved</p></div>',
+                        f'<div class="metric"><h2>{resolved}</h2>'
+                        f'<p>Resolved</p></div>',
                         unsafe_allow_html=True,
                     )
 
                 st.markdown("### Customer Tickets")
 
                 if tickets_df.empty:
-                    show_message("No support tickets have been submitted yet.", "info")
+                    show_message(
+                        "No support tickets have been submitted yet.",
+                        "info",
+                    )
+
                 else:
-                    display_df = tickets_df.drop(columns=["Message"])
+                    display_df = tickets_df.drop(
+                        columns=["Message"]
+                    )
+
                     st.dataframe(
                         display_df,
                         use_container_width=True,
@@ -700,11 +849,14 @@ elif page == "Support Dashboard":
                     )
 
                     st.markdown("### View and update a ticket")
+
                     ticket_ids = tickets_df["Ticket ID"].tolist()
+
                     selected_id = st.selectbox(
                         "Select Ticket ID",
                         ticket_ids,
                     )
+
                     selected_ticket = tickets_df[
                         tickets_df["Ticket ID"] == selected_id
                     ].iloc[0]
@@ -715,23 +867,44 @@ elif page == "Support Dashboard":
                     st.write(f"**Message:** {selected_ticket['Message']}")
 
                     current_status = selected_ticket["Status"]
-                    status_options = ["New", "In Progress", "Resolved"]
+
+                    status_options = [
+                        "New",
+                        "In Progress",
+                        "Resolved",
+                    ]
+
                     status_index = (
                         status_options.index(current_status)
                         if current_status in status_options else 0
                     )
+
                     new_status = st.selectbox(
                         "Update Status",
                         status_options,
                         index=status_index,
                     )
 
-                    if st.button("Save Ticket Status", type="primary"):
-                        update_ticket_status(selected_id, new_status)
-                        show_message("Ticket status updated successfully.", "success")
+                    if st.button(
+                        "Save Ticket Status",
+                        type="primary",
+                    ):
+                        update_ticket_status(
+                            selected_id,
+                            new_status,
+                        )
+
+                        show_message(
+                            "Ticket status updated successfully.",
+                            "success",
+                        )
+
                         st.rerun()
 
-                    csv_data = tickets_df.to_csv(index=False).encode("utf-8")
+                    csv_data = tickets_df.to_csv(
+                        index=False
+                    ).encode("utf-8")
+
                     st.download_button(
                         "Download Tickets CSV",
                         data=csv_data,
@@ -745,14 +918,19 @@ elif page == "Support Dashboard":
                     "DATABASE_URL is correctly configured in Render.",
                     "error",
                 )
+
         elif entered_password:
-            show_message("Incorrect admin password.", "error")
+            show_message(
+                "Incorrect admin password.",
+                "error",
+            )
 
 
 # =========================================================
 # FOOTER
 # =========================================================
 st.markdown("---")
+
 st.markdown(
     "<p style='text-align:center;color:#80748b;'>"
     "💜 HelpMate AI • Customer Support Assistant</p>",
