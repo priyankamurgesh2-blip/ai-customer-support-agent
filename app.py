@@ -537,7 +537,7 @@ def get_bot_reply(user_text):
 # =====================================================
 # CHAT SUPPORT PAGE
 # =====================================================
-elif page == "Chat Support":
+if page == "Chat Support":
 
     st.markdown("""
     <div class="hero">
