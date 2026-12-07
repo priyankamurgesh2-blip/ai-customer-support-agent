@@ -1,9 +1,9 @@
 
+
 import os
 import re
 import hmac
 import html
-from datetime import datetime
 
 import pandas as pd
 import psycopg
@@ -28,16 +28,12 @@ DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 
 
 def get_connection():
-    """Open a PostgreSQL connection using Render's DATABASE_URL."""
     if not DATABASE_URL:
-        raise RuntimeError(
-            "DATABASE_URL is missing. Add it in Render → Environment."
-        )
+        raise RuntimeError("DATABASE_URL is missing in Render Environment.")
     return psycopg.connect(DATABASE_URL, connect_timeout=10)
 
 
 def init_database():
-    """Create the HelpMate table if it does not already exist."""
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -347,7 +343,7 @@ st.markdown(
 
 
 # =========================================================
-# LEFT SIDEBAR NAVIGATION
+# NAVIGATION ITEMS
 # =========================================================
 nav_items = [
     ("🏠 Home", "Home"),
@@ -356,6 +352,10 @@ nav_items = [
     ("📊 Support Dashboard", "Support Dashboard"),
 ]
 
+
+# =========================================================
+# LEFT SIDEBAR NAVIGATION
+# =========================================================
 with st.sidebar:
     st.markdown("## 💜 HelpMate AI")
     st.caption("Customer Support Assistant")
@@ -461,7 +461,7 @@ if page == "Home":
     st.markdown("")
     st.markdown("### Need help right now?")
     st.write(
-        "Choose **Chat Support** or **Contact Us** from the navigation menu."
+        "Choose Chat Support or Contact Us from the navigation menu."
     )
 
 
@@ -616,7 +616,6 @@ elif page == "Chat Support":
     if send:
         if not user_message.strip():
             show_message("Please type a message first.", "warning")
-
         else:
             st.session_state.messages.append(
                 {
@@ -653,7 +652,6 @@ elif page == "Contact Us":
         unsafe_allow_html=True,
     )
 
-    st.markdown('<div class="panel">', unsafe_allow_html=True)
     st.markdown("### Submit a support request")
 
     with st.form("contact_form", clear_on_submit=True):
@@ -692,8 +690,6 @@ elif page == "Contact Us":
             type="primary",
             use_container_width=True,
         )
-
-    st.markdown("</div>", unsafe_allow_html=True)
 
     if submitted:
         name = name.strip()
