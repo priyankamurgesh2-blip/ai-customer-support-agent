@@ -29,14 +29,9 @@ DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 
 def get_connection():
     if not DATABASE_URL:
-        raise RuntimeError(
-            "DATABASE_URL is missing in Render Environment."
-        )
+        raise RuntimeError("DATABASE_URL is missing in Render Environment.")
 
-    return psycopg.connect(
-        DATABASE_URL,
-        connect_timeout=10,
-    )
+    return psycopg.connect(DATABASE_URL, connect_timeout=10)
 
 
 def init_database():
@@ -67,9 +62,7 @@ def save_ticket(name, email, subject, message):
                 RETURNING id;
             """, (name, email, subject, message))
 
-            ticket_id = cur.fetchone()[0]
-
-    return ticket_id
+            return cur.fetchone()[0]
 
 
 def get_tickets():
@@ -83,26 +76,18 @@ def get_tickets():
                 FROM helpmate_tickets
                 ORDER BY created_at DESC, id DESC;
             """)
-
             rows = cur.fetchall()
 
     columns = [
-        "Ticket ID",
-        "Name",
-        "Email",
-        "Subject",
-        "Message",
-        "Created At",
-        "Status",
+        "Ticket ID", "Name", "Email", "Subject",
+        "Message", "Created At", "Status"
     ]
 
     return pd.DataFrame(rows, columns=columns)
 
 
 def update_ticket_status(ticket_id, status):
-    allowed_statuses = ["New", "In Progress", "Resolved"]
-
-    if status not in allowed_statuses:
+    if status not in ["New", "In Progress", "Resolved"]:
         raise ValueError("Invalid ticket status.")
 
     with get_connection() as conn:
@@ -115,7 +100,7 @@ def update_ticket_status(ticket_id, status):
 
 
 # =====================================================
-# 3. SESSION STATE AND NAVIGATION
+# 3. SESSION STATE
 # =====================================================
 PAGES = [
     "Home",
@@ -159,17 +144,15 @@ def navigate_to(target):
 def logout_admin():
     st.session_state.admin_authenticated = False
     st.session_state.login_error = False
+    st.session_state.admin_password_input = ""
 
 
 def authenticate_admin():
     admin_password = os.getenv("ADMIN_PASSWORD", "")
-    entered_password = st.session_state.get(
-        "admin_password_input", ""
-    )
+    entered_password = st.session_state.get("admin_password_input", "")
 
     if admin_password and hmac.compare_digest(
-        entered_password,
-        admin_password,
+        entered_password, admin_password
     ):
         st.session_state.admin_authenticated = True
         st.session_state.login_error = False
@@ -262,7 +245,7 @@ h1, h2, h3, h4, p, label {
     margin-bottom: 0;
 }
 
-/* HOME CARDS */
+/* CARDS */
 .feature-card {
     background: #ffffff;
     border: 1px solid #e9e0f0;
@@ -428,15 +411,13 @@ h1, h2, h3, h4, p, label {
 
 
 # =====================================================
-# 5. STATUS MESSAGE HELPER
+# 5. MESSAGE HELPER
 # =====================================================
 def show_message(message, kind="info"):
     if kind not in ["success", "error", "warning", "info"]:
         kind = "info"
 
-    safe_message = html.escape(
-        str(message)
-    ).replace("\n", "<br>")
+    safe_message = html.escape(str(message)).replace("\n", "<br>")
 
     st.markdown(
         f'<div class="hm-message hm-{kind}">{safe_message}</div>',
@@ -445,19 +426,15 @@ def show_message(message, kind="info"):
 
 
 # =====================================================
-# 6. CHATBOT REPLY LOGIC
+# 6. CHATBOT LOGIC
 # =====================================================
 def contains_keyword(text, keywords):
     for keyword in keywords:
         if " " in keyword:
             if keyword in text:
                 return True
-        else:
-            if re.search(
-                r"\b" + re.escape(keyword) + r"\b",
-                text,
-            ):
-                return True
+        elif re.search(r"\b" + re.escape(keyword) + r"\b", text):
+            return True
 
     return False
 
@@ -501,8 +478,7 @@ def get_bot_reply(user_text):
         )
 
     if contains_keyword(text, [
-        "order", "delivery", "tracking",
-        "shipment", "package",
+        "order", "delivery", "tracking", "shipment", "package",
     ]):
         return (
             "I can help with order questions. Please keep your order ID "
@@ -511,8 +487,7 @@ def get_bot_reply(user_text):
         )
 
     if contains_keyword(text, [
-        "login", "log in", "password",
-        "account", "sign in",
+        "login", "log in", "password", "account", "sign in",
     ]):
         return (
             "For login or account access issues, check your email and "
@@ -521,8 +496,7 @@ def get_bot_reply(user_text):
         )
 
     if contains_keyword(text, [
-        "payment", "paid", "transaction",
-        "billing", "invoice",
+        "payment", "paid", "transaction", "billing", "invoice",
     ]):
         return (
             "For payment or billing issues, please share the transaction "
@@ -531,8 +505,7 @@ def get_bot_reply(user_text):
         )
 
     if contains_keyword(text, [
-        "contact", "support team", "human",
-        "agent", "person",
+        "contact", "support team", "human", "agent", "person",
     ]):
         return (
             "You can reach our team using the Contact Us page. Submit "
@@ -541,10 +514,7 @@ def get_bot_reply(user_text):
         )
 
     if contains_keyword(text, ["thank", "thanks"]):
-        return (
-            "You're welcome! 😊 I'm happy to help. "
-            "Is there anything else?"
-        )
+        return "You're welcome! 😊 I'm happy to help. Is there anything else?"
 
     if contains_keyword(text, ["bye", "goodbye", "see you"]):
         return (
@@ -567,7 +537,7 @@ def get_bot_reply(user_text):
 
 
 # =====================================================
-# 7. LEFT SIDEBAR
+# 7. LEFT SIDEBAR NAVIGATION
 # =====================================================
 with st.sidebar:
     st.markdown("## 💜 HelpMate AI")
@@ -748,10 +718,7 @@ elif page == "Chat Support":
 
     if send:
         if not user_message.strip():
-            show_message(
-                "Please type a message first.",
-                "warning",
-            )
+            show_message("Please type a message first.", "warning")
         else:
             st.session_state.messages.append({
                 "role": "user",
@@ -782,9 +749,7 @@ elif page == "Contact Us":
     """, unsafe_allow_html=True)
 
     st.markdown("## Submit a Support Request")
-    st.write(
-        "Please provide your details so our team can assist you."
-    )
+    st.write("Please provide your details so our team can assist you.")
 
     with st.form("contact_form", clear_on_submit=False):
 
@@ -834,14 +799,8 @@ elif page == "Contact Us":
                 "warning",
             )
 
-        elif not re.match(
-            r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
-            email,
-        ):
-            show_message(
-                "Please enter a valid email address.",
-                "error",
-            )
+        elif not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+            show_message("Please enter a valid email address.", "error")
 
         else:
             try:
@@ -919,13 +878,11 @@ elif page == "Support Dashboard":
             )
 
     else:
+
         top_left, top_right = st.columns([4, 1])
 
         with top_left:
-            show_message(
-                "Admin access granted.",
-                "success",
-            )
+            show_message("Admin access granted.", "success")
 
         with top_right:
             st.button(
@@ -1042,10 +999,7 @@ elif page == "Support Dashboard":
                     key=f"status_{selected_id}",
                 )
 
-                if st.button(
-                    "Save Ticket Status",
-                    type="primary",
-                ):
+                if st.button("Save Ticket Status", type="primary"):
                     try:
                         update_ticket_status(
                             selected_id,
