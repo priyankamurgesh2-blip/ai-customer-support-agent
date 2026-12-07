@@ -326,22 +326,27 @@ st.markdown(
 
 
 # =========================================================
-# SIDEBAR NAVIGATION
+# VISIBLE MAIN-PAGE NAVIGATION
+# Navigation is placed in the page itself so it works even when
+# Streamlit's sidebar is collapsed or its toggle is hard to see.
 # =========================================================
-with st.sidebar:
-    st.markdown("## 💜 HelpMate AI")
-    st.caption("Customer Support Assistant")
-    st.markdown("---")
+st.markdown("## 💜 HelpMate AI")
+st.caption("Customer Support Assistant")
+nav_cols = st.columns(4)
+nav_items = [
+    ("🏠 Home", "Home"),
+    ("💬 Chat Support", "Chat Support"),
+    ("✉️ Contact Us", "Contact Us"),
+    ("📊 Support Dashboard", "Support Dashboard"),
+]
+for col, (label, target_page) in zip(nav_cols, nav_items):
+    with col:
+        if st.button(label, key=f"nav_{target_page}", use_container_width=True):
+            st.session_state.page = target_page
+            st.rerun()
 
-    page = st.radio(
-        "Navigation",
-        ["Home", "Chat Support", "Contact Us", "Support Dashboard"],
-        key="main_navigation",
-    )
-    st.session_state.page = page
-
-    st.markdown("---")
-    st.caption("Care • Support • Confidence")
+page = st.session_state.page
+st.markdown("---")
 
 
 # =========================================================
