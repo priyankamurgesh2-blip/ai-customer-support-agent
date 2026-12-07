@@ -1,773 +1,747 @@
 
-
 import os
-import hmac
 import re
+import hmac
+import html
 from datetime import datetime
 
 import pandas as pd
+import psycopg
 import streamlit as st
 
 
-# ==================================================
-# PAGE CONFIGURATION
-# ==================================================
-
+# =========================================================
+# PAGE CONFIG
+# =========================================================
 st.set_page_config(
     page_title="HelpMate AI | Customer Support",
     page_icon="💜",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
 
 
-# ==================================================
-# SESSION STATE
-# ==================================================
+# =========================================================
+# DATABASE
+# =========================================================
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 
+
+def get_connection():
+    """Open a PostgreSQL connection using Render's DATABASE_URL."""
+    if not DATABASE_URL:
+        raise RuntimeError(
+            "DATABASE_URL is missing. Add it in Render → Environment."
+        )
+    return psycopg.connect(DATABASE_URL, connect_timeout=10)
+
+
+def init_database():
+    """Create the HelpMate table if it does not already exist."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS helpmate_tickets (
+                    id BIGSERIAL PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    email TEXT NOT NULL,
+                    subject TEXT NOT NULL,
+                    message TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    status TEXT DEFAULT 'New'
+                );
+                """
+            )
+
+
+def save_ticket(name, email, subject, message):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO helpmate_tickets
+                    (name, email, subject, message, status)
+                VALUES (%s, %s, %s, %s, 'New')
+                RETURNING id;
+                """,
+                (name, email, subject, message),
+            )
+            ticket_id = cur.fetchone()[0]
+    return ticket_id
+
+
+def get_tickets():
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, name, email, subject, message, created_at, status
+                FROM helpmate_tickets
+                ORDER BY created_at DESC, id DESC;
+                """
+            )
+            rows = cur.fetchall()
+
+    columns = [
+        "Ticket ID", "Name", "Email", "Subject",
+        "Message", "Created At", "Status"
+    ]
+    return pd.DataFrame(rows, columns=columns)
+
+
+def update_ticket_status(ticket_id, status):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE helpmate_tickets
+                SET status = %s
+                WHERE id = %s;
+                """,
+                (status, ticket_id),
+            )
+
+
+# =========================================================
+# SESSION STATE
+# =========================================================
 if "messages" not in st.session_state:
     st.session_state.messages = []
-
-if "tickets" not in st.session_state:
-    st.session_state.tickets = []
 
 if "page" not in st.session_state:
     st.session_state.page = "Home"
 
 
-# ==================================================
+# =========================================================
+# CUSTOM MESSAGE BOXES
+# =========================================================
+def show_message(message, kind="info"):
+    safe_message = html.escape(str(message)).replace("\n", "<br>")
+    allowed = {"success", "error", "warning", "info"}
+    kind = kind if kind in allowed else "info"
+    st.markdown(
+        f'<div class="hm-message hm-{kind}">{safe_message}</div>',
+        unsafe_allow_html=True,
+    )
+
+
+# =========================================================
 # PROFESSIONAL PURPLE DESIGN
-# ==================================================
+# =========================================================
+st.markdown(
+    """
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
-st.markdown("""
-<style>
-
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
-html, body, [class*="css"] {
-    font-family: 'Inter', sans-serif;
-}
-
-.stApp {
-    background: #f7f4fb;
-    color: #30243d;
-}
-
-[data-testid="stHeader"] {
-    background: #f7f4fb;
-}
-
-.block-container {
-    max-width: 1150px;
-    padding-top: 2rem;
-    padding-bottom: 2rem;
-}
-
-/* HERO */
-
-.hero {
-    background: linear-gradient(120deg, #38204f, #8055a6);
-    padding: 45px 35px;
-    border-radius: 24px;
-    margin-bottom: 25px;
-}
-
-.hero h1 {
-    color: #ffffff !important;
-    font-size: 42px;
-    font-weight: 800;
-}
-
-.hero p {
-    color: #eee4f7 !important;
-    font-size: 16px;
-}
-
-/* CARDS */
-
-.metric {
-    background: #ffffff;
-    border: 1px solid #e9e0f0;
-    padding: 22px;
-    border-radius: 18px;
-    margin-bottom: 16px;
-}
-
-.metric h2 {
-    color: #654080 !important;
-    margin: 0;
-}
-
-.metric p {
-    color: #80748b !important;
-    margin-bottom: 0;
-}
-
-.panel {
-    background: #ffffff;
-    border: 1px solid #e9e0f0;
-    padding: 24px;
-    border-radius: 18px;
-    margin-bottom: 16px;
-}
-
-/* GENERAL TEXT */
-
-h1, h2, h3, h4, p, label {
-    color: #30243d;
-}
-
-/* BUTTONS */
-
-.stApp button[kind="primary"],
-.stApp button[kind="secondary"],
-.stApp [data-testid="baseButton-primary"],
-.stApp [data-testid="baseButton-secondary"],
-.stApp [data-testid="stFormSubmitButton"] button,
-.stApp [data-testid="stDownloadButton"] button {
-    background-color: #704994 !important;
-    color: #ffffff !important;
-    border: 1px solid #704994 !important;
-    border-radius: 10px !important;
-    font-weight: 600 !important;
-}
-
-.stApp button[kind="primary"] *,
-.stApp button[kind="secondary"] *,
-.stApp [data-testid="baseButton-primary"] *,
-.stApp [data-testid="baseButton-secondary"] *,
-.stApp [data-testid="stFormSubmitButton"] button *,
-.stApp [data-testid="stDownloadButton"] button * {
-    color: #ffffff !important;
-    fill: #ffffff !important;
-}
-
-.stApp button[kind="primary"]:hover,
-.stApp button[kind="secondary"]:hover,
-.stApp [data-testid="baseButton-primary"]:hover,
-.stApp [data-testid="baseButton-secondary"]:hover {
-    background-color: #49305f !important;
-    border-color: #49305f !important;
-}
-
-/* INPUTS */
-
-.stApp input,
-.stApp textarea {
-    background: #ffffff !important;
-    color: #30243d !important;
-    border-color: #d9c9e7 !important;
-}
-
-.stApp input::placeholder,
-.stApp textarea::placeholder {
-    color: #81768b !important;
-    opacity: 1 !important;
-}
-
-[data-baseweb="select"] > div {
-    background: #ffffff !important;
-    color: #30243d !important;
-}
-
-/* CHAT */
-
-[data-testid="stChatMessage"] {
-    background: #ffffff !important;
-    border: 1px solid #e5d9ed !important;
-    border-radius: 16px !important;
-    padding: 16px !important;
-    margin-bottom: 12px !important;
-}
-
-[data-testid="stChatMessage"] p,
-[data-testid="stChatMessage"] span {
-    color: #30243d !important;
-}
-
-[data-testid="stChatInput"] {
-    background: #ffffff !important;
-    border: 1px solid #d9c9e7 !important;
-    border-radius: 14px !important;
-}
-
-[data-testid="stChatInput"] textarea {
-    color: #30243d !important;
-    caret-color: #704994 !important;
-}
-
-/* SIDEBAR */
-
-[data-testid="stSidebar"] {
-    background: #211f20;
-}
-
-[data-testid="stSidebar"] * {
-    color: #f7f2fa;
-}
-
-/* CUSTOM MESSAGE BOXES */
-
-.hm-message {
-    padding: 15px 18px;
-    border-radius: 12px;
-    margin: 12px 0;
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 1.6;
-    border: 1px solid transparent;
-}
-
-.hm-message p {
-    margin: 0;
-}
-
-.hm-error {
-    background: #fff0f0;
-    color: #8b2020;
-    border-color: #e6aaaa;
-}
-
-.hm-success {
-    background: #eaf7ef;
-    color: #205c37;
-    border-color: #9ed3b1;
-}
-
-.hm-warning {
-    background: #fff7e8;
-    color: #74500b;
-    border-color: #e8d09a;
-}
-
-.hm-info {
-    background: #f0f4ff;
-    color: #294a82;
-    border-color: #b8c9ed;
-}
-
-footer {
-    visibility: hidden;
-}
-
-</style>
-""", unsafe_allow_html=True)
-
-
-# ==================================================
-# CUSTOM ALERT FUNCTIONS
-# ==================================================
-
-def show_message(message, message_type="info"):
-
-    allowed_types = {
-        "error": "hm-error",
-        "success": "hm-success",
-        "warning": "hm-warning",
-        "info": "hm-info"
+    html, body, [class*="css"] {
+        font-family: 'Inter', sans-serif;
     }
 
-    css_class = allowed_types.get(
-        message_type,
-        "hm-info"
-    )
+    .stApp {
+        background: #f7f4fb;
+        color: #30243d;
+    }
 
-    safe_message = (
-        str(message)
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace("\n", "<br>")
-    )
+    [data-testid="stHeader"] {
+        background: #f7f4fb;
+    }
 
-    st.markdown(
-        f'<div class="hm-message {css_class}">'
-        f'{safe_message}'
-        f'</div>',
-        unsafe_allow_html=True
-    )
+    .block-container {
+        max-width: 1150px;
+        padding-top: 2rem;
+        padding-bottom: 2.5rem;
+    }
 
+    h1, h2, h3, h4, p, label {
+        color: #30243d;
+    }
 
-# ==================================================
-# SIDEBAR NAVIGATION
-# ==================================================
+    .hero {
+        background: linear-gradient(120deg, #38204f, #8055a6);
+        padding: 42px 34px;
+        border-radius: 24px;
+        margin-bottom: 24px;
+    }
 
-st.sidebar.markdown("## 💜 HelpMate AI")
-st.sidebar.caption("CUSTOMER SUPPORT PLATFORM")
+    .hero h1 {
+        color: #ffffff !important;
+        font-size: 40px;
+        font-weight: 800;
+        margin-bottom: 10px;
+    }
 
-pages = [
-    "Home",
-    "Chat Support",
-    "Contact Us",
-    "Support Dashboard"
-]
+    .hero p {
+        color: #eee4f7 !important;
+        font-size: 16px;
+        margin-bottom: 0;
+    }
 
-if st.session_state.page not in pages:
-    st.session_state.page = "Home"
+    .metric, .panel {
+        background: #ffffff;
+        border: 1px solid #e9e0f0;
+        border-radius: 18px;
+        padding: 22px;
+        margin-bottom: 16px;
+    }
 
-st.sidebar.radio(
-    "Navigation",
-    pages,
-    key="page"
+    .metric h2 {
+        color: #654080 !important;
+        margin: 0;
+        font-size: 30px;
+    }
+
+    .metric p {
+        color: #80748b !important;
+        margin: 5px 0 0 0;
+    }
+
+    .feature-card {
+        background: #ffffff;
+        border: 1px solid #e9e0f0;
+        border-radius: 18px;
+        padding: 22px;
+        min-height: 145px;
+    }
+
+    .feature-card h3 {
+        color: #654080 !important;
+        margin-top: 0;
+    }
+
+    .muted {
+        color: #80748b !important;
+    }
+
+    .hm-message {
+        padding: 13px 16px;
+        border-radius: 11px;
+        margin: 10px 0 16px 0;
+        font-weight: 600;
+        border: 1px solid transparent;
+    }
+
+    .hm-success {
+        background: #eaf7ef;
+        color: #17643a;
+        border-color: #b9e4c8;
+    }
+
+    .hm-error {
+        background: #fff0f0;
+        color: #9b2424;
+        border-color: #f0c1c1;
+    }
+
+    .hm-warning {
+        background: #fff7e8;
+        color: #80520a;
+        border-color: #f1d7a4;
+    }
+
+    .hm-info {
+        background: #f0eafa;
+        color: #563777;
+        border-color: #d8c8eb;
+    }
+
+    .stApp button[kind="primary"],
+    .stApp button[kind="secondary"],
+    .stApp [data-testid="baseButton-primary"],
+    .stApp [data-testid="baseButton-secondary"],
+    .stApp [data-testid="stFormSubmitButton"] button,
+    .stApp [data-testid="stDownloadButton"] button {
+        background-color: #704994 !important;
+        color: #ffffff !important;
+        border: 1px solid #704994 !important;
+        border-radius: 10px !important;
+        font-weight: 600 !important;
+    }
+
+    .stApp button[kind="primary"] *,
+    .stApp button[kind="secondary"] *,
+    .stApp [data-testid="baseButton-primary"] *,
+    .stApp [data-testid="baseButton-secondary"] *,
+    .stApp [data-testid="stFormSubmitButton"] button *,
+    .stApp [data-testid="stDownloadButton"] button * {
+        color: #ffffff !important;
+        fill: #ffffff !important;
+    }
+
+    .stApp button[kind="primary"]:hover,
+    .stApp button[kind="secondary"]:hover {
+        background-color: #49305f !important;
+        border-color: #49305f !important;
+    }
+
+    .stApp input, .stApp textarea {
+        background: #ffffff !important;
+        color: #30243d !important;
+        border-color: #d9c9e7 !important;
+    }
+
+    .stApp input::placeholder,
+    .stApp textarea::placeholder {
+        color: #81768b !important;
+    }
+
+    [data-testid="stSidebar"] {
+        background: #f0eafa;
+    }
+
+    [data-testid="stSidebar"] * {
+        color: #30243d;
+    }
+
+    .chat-user {
+        background: #704994;
+        color: white;
+        padding: 12px 16px;
+        border-radius: 15px 15px 3px 15px;
+        margin: 8px 0 8px auto;
+        max-width: 82%;
+        width: fit-content;
+    }
+
+    .chat-bot {
+        background: #ffffff;
+        color: #30243d;
+        border: 1px solid #e9e0f0;
+        padding: 12px 16px;
+        border-radius: 15px 15px 15px 3px;
+        margin: 8px auto 8px 0;
+        max-width: 82%;
+        width: fit-content;
+    }
+
+    @media (max-width: 700px) {
+        .hero { padding: 28px 22px; }
+        .hero h1 { font-size: 30px; }
+        .block-container { padding-top: 1rem; }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
 )
 
-st.sidebar.markdown("---")
-st.sidebar.caption("Smart support. Simple experience.")
 
-page = st.session_state.page
+# =========================================================
+# SIDEBAR NAVIGATION
+# =========================================================
+with st.sidebar:
+    st.markdown("## 💜 HelpMate AI")
+    st.caption("Customer Support Assistant")
+    st.markdown("---")
+
+    page = st.radio(
+        "Navigation",
+        ["Home", "Chat Support", "Contact Us", "Support Dashboard"],
+        key="main_navigation",
+    )
+    st.session_state.page = page
+
+    st.markdown("---")
+    st.caption("Care • Support • Confidence")
 
 
-# ==================================================
-# CHATBOT RESPONSE SYSTEM
-# ==================================================
-
-def get_answer(question):
-
-    q = question.lower().strip()
-
-    if any(word in q for word in [
-        "hello", "hi", "hey", "namaste",
-        "good morning", "good evening"
-    ]):
-        return (
-            "Hello! 👋 Welcome to HelpMate AI.\n\n"
-            "I'm here to help you with customer support, "
-            "payments, orders, refunds, account access "
-            "and property enquiries.\n\n"
-            "How can I help you today?"
-        )
-
-    property_words = [
-        "property", "plot", "site", "house", "flat",
-        "apartment", "villa", "bhk", "real estate",
-        "vijayawada", "guntur", "site visit",
-        "land", "home"
-    ]
-
-    if any(word in q for word in property_words):
-        return (
-            "Sure! 🏡 I'd be happy to help with your property enquiry.\n\n"
-            "I can help you with:\n\n"
-            "• Residential plots\n"
-            "• Flats and apartments\n"
-            "• Independent houses\n"
-            "• Villas\n"
-            "• Site visit requests\n\n"
-            "Please tell me your preferred location and budget.\n\n"
-            "For available properties and confirmed site visits, "
-            "please submit your details through our Contact Us page.\n\n"
-            "Note: This HelpMate demo does not yet connect to "
-            "a live property listings database."
-        )
-
-    if any(word in q for word in [
-        "price", "cost", "pricing", "fee", "charges"
-    ]):
-        return (
-            "Our pricing depends on the product or service you choose.\n\n"
-            "Please tell me which service you are asking about, "
-            "or submit your question through the Contact Us page."
-        )
-
-    if any(word in q for word in [
-        "refund", "money back", "return"
-    ]):
-        return (
-            "I can help with refund-related questions. 💜\n\n"
-            "Please submit your request through the Contact Us page "
-            "with your transaction reference and a short explanation.\n\n"
-            "Never share your password or OTP."
-        )
-
-    if any(word in q for word in [
-        "order", "delivery", "shipping", "track"
-    ]):
-        return (
-            "For order and delivery updates, please submit your "
-            "order reference through the Contact Us form.\n\n"
-            "Our support team can review your request."
-        )
-
-    if any(word in q for word in [
-        "account", "login", "password", "sign in"
-    ]):
-        return (
-            "Having trouble accessing your account?\n\n"
-            "1. Check your login details.\n"
-            "2. Try resetting your password.\n"
-            "3. If the issue continues, contact our support team.\n\n"
-            "Never share your password or OTP."
-        )
-
-    if any(word in q for word in [
-        "payment", "paid", "transaction", "upi"
-    ]):
-        return (
-            "For payment-related issues, please submit your "
-            "transaction reference through the Contact Us form.\n\n"
-            "Never share your password, card PIN or OTP."
-        )
-
-    if any(word in q for word in [
-        "contact", "phone", "email", "support", "agent"
-    ]):
-        return (
-            "You can contact our support team through the "
-            "Contact Us page.\n\n"
-            "Please provide a valid email address so the team "
-            "can follow up with you."
-        )
-
-    if any(word in q for word in ["thank", "thanks"]):
-        return "You're welcome! 😊 I'm happy to help."
-
-    if any(word in q for word in ["bye", "goodbye"]):
-        return (
-            "Thank you for visiting HelpMate AI. "
-            "Have a wonderful day! 💜"
-        )
-
-    return (
-        "I'd like to help you with that. 😊\n\n"
-        "Could you please share a little more detail about your question?\n\n"
-        "If you need personal assistance, submit your request "
-        "through the Contact Us page."
+# =========================================================
+# HOME
+# =========================================================
+if page == "Home":
+    st.markdown(
+        """
+        <div class="hero">
+            <h1>Welcome to HelpMate AI 💜</h1>
+            <p>Your friendly customer support assistant — here to help
+            you find answers, solve common issues, and contact our team.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
+    st.markdown("## Support made simple")
+    st.write(
+        "Get quick answers to common questions or send a message to "
+        "our support team. We make it easier to get the help you need."
+    )
 
-# ==================================================
-# HOME PAGE
-# ==================================================
-
-if page == "Home":
-
-    st.markdown("""
-    <div class="hero">
-        <p>WELCOME TO HELPMATE AI</p>
-        <h1>We're here to help you.</h1>
-        <p>
-        Get quick answers, explore common questions
-        and connect with our support team.
-        </p>
-    </div>
-    """, unsafe_allow_html=True)
-
-    col1, col2, col3 = st.columns(3)
-
-    with col1:
-        st.markdown("""
-        <div class="metric">
-            <h2>24/7</h2>
-            <p>Instant assistance</p>
-        </div>
-        """, unsafe_allow_html=True)
-
-    with col2:
-        st.markdown("""
-        <div class="metric">
-            <h2>01</h2>
-            <p>Smart chat assistant</p>
-        </div>
-        """, unsafe_allow_html=True)
-
-    with col3:
-        st.markdown("""
-        <div class="metric">
-            <h2>Easy</h2>
-            <p>Customer support</p>
-        </div>
-        """, unsafe_allow_html=True)
-
-    st.write("")
-    st.header("How can we help you?")
-
-    left, right = st.columns(2)
-
-    with left:
-        st.markdown("""
-        <div class="panel">
-            <h3>💬 Chat Support</h3>
-            <p>Ask questions and get automated answers.</p>
-        </div>
-        """, unsafe_allow_html=True)
-
-        if st.button("Start chatting", use_container_width=True):
-            st.session_state.page = "Chat Support"
-            st.rerun()
-
-    with right:
-        st.markdown("""
-        <div class="panel">
-            <h3>📩 Contact Our Team</h3>
-            <p>Send your question to our support team.</p>
-        </div>
-        """, unsafe_allow_html=True)
-
-        if st.button("Contact us", use_container_width=True):
-            st.session_state.page = "Contact Us"
-            st.rerun()
-
-    st.subheader("Frequently Asked Questions")
-
-    faqs = [
-        ("How can I get support?",
-         "Visit our Chat Support or Contact Us page."),
-        ("How do refunds work?",
-         "Submit your refund request through our Contact Us form."),
-        ("How can I track an order?",
-         "Share your order details through our Contact Us form."),
-        ("What if I cannot log in?",
-         "Try resetting your password or contact our support team."),
-        ("Can I ask about properties?",
-         "Yes. Ask about plots, flats, houses, locations or site visits.")
-    ]
-
-    for question, answer in faqs:
-        with st.expander(question):
-            st.write(answer)
-
-
-# ==================================================
-# CHAT SUPPORT
-# ==================================================
-
-elif page == "Chat Support":
-
-    st.title("💬 Chat with HelpMate")
-    st.caption("Your support assistant is ready to help.")
-
-    if not st.session_state.messages:
-        show_message(
-            "Hello! 👋 Welcome to HelpMate AI.\n\n"
-            "Ask me about payments, orders, refunds, account access "
-            "or property-related enquiries.",
-            "info"
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.markdown(
+            """
+            <div class="feature-card">
+                <h3>💬 Chat Support</h3>
+                <p>Ask a question and get an instant answer to common
+                customer support queries.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with c2:
+        st.markdown(
+            """
+            <div class="feature-card">
+                <h3>✉️ Contact Team</h3>
+                <p>Submit a support request whenever you need personal
+                assistance from the team.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with c3:
+        st.markdown(
+            """
+            <div class="feature-card">
+                <h3>📊 Support Dashboard</h3>
+                <p>Authorized staff can review support tickets and
+                track their status.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
 
-    for message in st.session_state.messages:
-        with st.chat_message(message["role"]):
-            st.write(message["content"])
+    st.markdown("")
+    st.markdown("### Need help right now?")
+    st.write("Choose **Chat Support** or **Contact Us** from the sidebar to get started.")
 
-    prompt = st.chat_input("Type your question here...")
 
-    if prompt:
+# =========================================================
+# CHAT SUPPORT
+# =========================================================
+elif page == "Chat Support":
+    st.markdown(
+        """
+        <div class="hero">
+            <h1>Chat Support 💬</h1>
+            <p>Ask us anything. HelpMate is ready to assist you.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
-        answer = get_answer(prompt)
+    def get_bot_reply(user_text):
+        text = user_text.lower().strip()
 
-        st.session_state.messages.append({
-            "role": "user",
-            "content": prompt
-        })
+        if any(word in text for word in ["hi", "hello", "hey", "good morning",
+                                         "good afternoon", "good evening"]):
+            return (
+                "Hello! 👋 Welcome to HelpMate AI. How can I help you today?"
+            )
 
-        st.session_state.messages.append({
-            "role": "assistant",
-            "content": answer
-        })
+        if any(word in text for word in ["price", "pricing", "cost", "plan",
+                                         "subscription", "fee"]):
+            return (
+                "For pricing information, please share which product or "
+                "service you are asking about. Our support team can also "
+                "help through the Contact Us page."
+            )
 
-        st.rerun()
+        if any(word in text for word in ["refund", "money back", "return"]):
+            return (
+                "I'm sorry you are facing an issue. Refund eligibility can "
+                "depend on the order and service terms. Please submit your "
+                "order details through Contact Us so our team can review it."
+            )
 
-    if st.button("Clear conversation"):
+        if any(word in text for word in ["order", "delivery", "tracking",
+                                         "shipment", "package"]):
+            return (
+                "I can help with order questions. Please keep your order ID "
+                "ready and send the details through Contact Us for a team "
+                "member to check."
+            )
+
+        if any(word in text for word in ["login", "log in", "password",
+                                         "account", "sign in"]):
+            return (
+                "For login or account access issues, try checking your email "
+                "and password first. If the issue continues, contact our "
+                "support team so they can assist you securely."
+            )
+
+        if any(word in text for word in ["payment", "paid", "transaction",
+                                         "billing", "invoice"]):
+            return (
+                "For payment or billing issues, please share the transaction "
+                "date and reference details through Contact Us. Never share "
+                "your password, PIN, or full card details."
+            )
+
+        if any(word in text for word in ["contact", "support team",
+                                         "human", "agent", "person"]):
+            return (
+                "You can reach our team using the Contact Us page. Submit "
+                "your name, email, subject, and message. Your request will "
+                "be saved for the support team."
+            )
+
+        if any(word in text for word in ["thank", "thanks"]):
+            return "You're welcome! 😊 I'm happy to help. Is there anything else?"
+
+        if any(word in text for word in ["bye", "goodbye", "see you"]):
+            return "Goodbye! 👋 Thank you for using HelpMate AI. Have a great day!"
+
+        if any(word in text for word in ["help", "what can you do"]):
+            return (
+                "I can help with common questions about pricing, refunds, "
+                "orders, payments, and account access. For anything specific, "
+                "please use the Contact Us page."
+            )
+
+        return (
+            "Thanks for your message. I don't have a reliable answer for "
+            "that yet. Please use the Contact Us page and our support team "
+            "can help you."
+        )
+
+    if st.button("Clear Chat"):
         st.session_state.messages = []
         st.rerun()
 
-
-# ==================================================
-# CONTACT US
-# ==================================================
-
-elif page == "Contact Us":
-
-    st.title("📩 Contact Our Support Team")
-
-    st.write(
-        "Tell us what you need help with. "
-        "Our team can review your request."
-    )
-
-    with st.form("contact_form", clear_on_submit=True):
-
-        name = st.text_input("Full name")
-
-        email = st.text_input("Email address")
-
-        subject = st.selectbox(
-            "What do you need help with?",
-            [
-                "General question",
-                "Property enquiry",
-                "Site visit request",
-                "Payment issue",
-                "Order issue",
-                "Refund request",
-                "Account problem",
-                "Other"
-            ]
-        )
-
-        message = st.text_area("Describe your issue")
-
-        submit = st.form_submit_button(
-            "Submit support request",
-            use_container_width=True,
-            type="primary"
-        )
-
-        if submit:
-
-            valid_email = re.fullmatch(
-                r"[^@\s]+@[^@\s]+\.[^@\s]+",
-                email.strip()
+    for message in st.session_state.messages:
+        safe_text = html.escape(message["content"]).replace("\n", "<br>")
+        if message["role"] == "user":
+            st.markdown(
+                f'<div class="chat-user">{safe_text}</div>',
+                unsafe_allow_html=True,
+            )
+        else:
+            st.markdown(
+                f'<div class="chat-bot">💜 {safe_text}</div>',
+                unsafe_allow_html=True,
             )
 
-            if (
-                not name.strip()
-                or not valid_email
-                or not message.strip()
-            ):
+    with st.form("chat_form", clear_on_submit=True):
+        user_message = st.text_input(
+            "Your message",
+            placeholder="Type your question here...",
+        )
+        send = st.form_submit_button("Send Message", type="primary")
 
+    if send:
+        if not user_message.strip():
+            show_message("Please type a message first.", "warning")
+        else:
+            st.session_state.messages.append(
+                {"role": "user", "content": user_message.strip()}
+            )
+            reply = get_bot_reply(user_message)
+            st.session_state.messages.append(
+                {"role": "assistant", "content": reply}
+            )
+            st.rerun()
+
+
+# =========================================================
+# CONTACT US
+# =========================================================
+elif page == "Contact Us":
+    st.markdown(
+        """
+        <div class="hero">
+            <h1>Contact Our Team ✉️</h1>
+            <p>Tell us what you need help with. Your support request
+            will be saved securely for our team.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown('<div class="panel">', unsafe_allow_html=True)
+    st.markdown("### Submit a support request")
+
+    with st.form("contact_form", clear_on_submit=True):
+        name = st.text_input("Full Name", placeholder="Enter your name")
+        email = st.text_input("Email Address", placeholder="you@example.com")
+        subject = st.selectbox(
+            "Subject",
+            [
+                "General Enquiry",
+                "Order Support",
+                "Payment Issue",
+                "Refund Request",
+                "Account / Login Help",
+                "Technical Issue",
+                "Other",
+            ],
+        )
+        message = st.text_area(
+            "Your Message",
+            placeholder="Describe how we can help you...",
+            height=140,
+        )
+        submitted = st.form_submit_button(
+            "Submit Request",
+            type="primary",
+            use_container_width=True,
+        )
+
+    st.markdown("</div>", unsafe_allow_html=True)
+
+    if submitted:
+        name = name.strip()
+        email = email.strip()
+        message = message.strip()
+
+        if not name or not email or not message:
+            show_message("Please fill in your name, email, and message.", "warning")
+        elif not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+            show_message("Please enter a valid email address.", "error")
+        else:
+            try:
+                ticket_id = save_ticket(name, email, subject, message)
                 show_message(
-                    "Please enter your name, a valid email address "
-                    "and your message.",
-                    "error"
+                    f"Your request was submitted successfully! Ticket ID: #{ticket_id}",
+                    "success",
+                )
+            except Exception:
+                show_message(
+                    "We could not save your request right now. Please try again "
+                    "in a moment. If the issue continues, contact the site admin.",
+                    "error",
                 )
 
-            else:
 
-                ticket = {
-                    "Name": name.strip(),
-                    "Email": email.strip(),
-                    "Subject": subject,
-                    "Message": message.strip(),
-                    "Date": datetime.now().strftime(
-                        "%Y-%m-%d %H:%M"
-                    ),
-                    "Status": "New"
-                }
-
-                st.session_state.tickets.append(ticket)
-
-                show_message(
-                    "Your support request has been recorded successfully! 💜",
-                    "success"
-                )
-
-                show_message(
-                    "Demo limitation: requests are currently stored "
-                    "only during the active app session. "
-                    "Permanent database storage is a future upgrade.",
-                    "info"
-                )
-
-
-# ==================================================
+# =========================================================
 # SUPPORT DASHBOARD
-# ==================================================
-
+# =========================================================
 elif page == "Support Dashboard":
-
-    st.title("🔐 Support Dashboard")
-
-    st.caption(
-        "Private workspace for customer support requests."
+    st.markdown(
+        """
+        <div class="hero">
+            <h1>Support Dashboard 📊</h1>
+            <p>View and manage customer support requests.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
     admin_password = os.getenv("ADMIN_PASSWORD", "")
-
     if not admin_password:
-
         show_message(
-            "Dashboard login is not configured yet. "
-            "Add ADMIN_PASSWORD in your Render environment "
-            "variables to activate it.",
-            "warning"
+            "Admin access is not configured yet. Add ADMIN_PASSWORD in "
+            "Render → Environment to protect this dashboard.",
+            "warning",
         )
-
     else:
-
         entered_password = st.text_input(
-            "Admin password",
-            type="password"
+            "Admin Password",
+            type="password",
+            placeholder="Enter admin password",
         )
 
-        if entered_password:
+        if entered_password and hmac.compare_digest(
+            entered_password, admin_password
+        ):
+            st.success("Admin access granted.")
 
-            if hmac.compare_digest(
-                entered_password,
-                admin_password
-            ):
+            try:
+                tickets_df = get_tickets()
 
-                show_message(
-                    "Administrator access granted.",
-                    "success"
+                total = len(tickets_df)
+                new_count = (
+                    int((tickets_df["Status"] == "New").sum())
+                    if total else 0
+                )
+                in_progress = (
+                    int((tickets_df["Status"] == "In Progress").sum())
+                    if total else 0
+                )
+                resolved = (
+                    int((tickets_df["Status"] == "Resolved").sum())
+                    if total else 0
                 )
 
-                tickets = st.session_state.tickets
-
-                col1, col2 = st.columns(2)
-
-                with col1:
-                    st.metric(
-                        "Total requests",
-                        len(tickets)
+                m1, m2, m3, m4 = st.columns(4)
+                with m1:
+                    st.markdown(
+                        f'<div class="metric"><h2>{total}</h2><p>Total Tickets</p></div>',
+                        unsafe_allow_html=True,
+                    )
+                with m2:
+                    st.markdown(
+                        f'<div class="metric"><h2>{new_count}</h2><p>New</p></div>',
+                        unsafe_allow_html=True,
+                    )
+                with m3:
+                    st.markdown(
+                        f'<div class="metric"><h2>{in_progress}</h2><p>In Progress</p></div>',
+                        unsafe_allow_html=True,
+                    )
+                with m4:
+                    st.markdown(
+                        f'<div class="metric"><h2>{resolved}</h2><p>Resolved</p></div>',
+                        unsafe_allow_html=True,
                     )
 
-                with col2:
-                    new_count = sum(
-                        1 for ticket in tickets
-                        if ticket["Status"] == "New"
-                    )
+                st.markdown("### Customer Tickets")
 
-                    st.metric(
-                        "New requests",
-                        new_count
-                    )
-
-                st.subheader("Customer Requests")
-
-                if tickets:
-
-                    df = pd.DataFrame(tickets)
-
-                    st.dataframe(
-                        df,
-                        use_container_width=True
-                    )
-
-                    csv_data = df.to_csv(
-                        index=False
-                    ).encode("utf-8")
-
-                    st.download_button(
-                        "⬇ Download support requests",
-                        data=csv_data,
-                        file_name="support_requests.csv",
-                        mime="text/csv",
-                        type="primary"
-                    )
-
+                if tickets_df.empty:
+                    show_message("No support tickets have been submitted yet.", "info")
                 else:
-
-                    show_message(
-                        "No support requests have been submitted yet.",
-                        "info"
+                    display_df = tickets_df.drop(columns=["Message"])
+                    st.dataframe(
+                        display_df,
+                        use_container_width=True,
+                        hide_index=True,
                     )
 
-            else:
+                    st.markdown("### View and update a ticket")
+                    ticket_ids = tickets_df["Ticket ID"].tolist()
+                    selected_id = st.selectbox(
+                        "Select Ticket ID",
+                        ticket_ids,
+                    )
+                    selected_ticket = tickets_df[
+                        tickets_df["Ticket ID"] == selected_id
+                    ].iloc[0]
 
+                    st.write(f"**Name:** {selected_ticket['Name']}")
+                    st.write(f"**Email:** {selected_ticket['Email']}")
+                    st.write(f"**Subject:** {selected_ticket['Subject']}")
+                    st.write(f"**Message:** {selected_ticket['Message']}")
+
+                    current_status = selected_ticket["Status"]
+                    status_options = ["New", "In Progress", "Resolved"]
+                    status_index = (
+                        status_options.index(current_status)
+                        if current_status in status_options else 0
+                    )
+                    new_status = st.selectbox(
+                        "Update Status",
+                        status_options,
+                        index=status_index,
+                    )
+
+                    if st.button("Save Ticket Status", type="primary"):
+                        update_ticket_status(selected_id, new_status)
+                        show_message("Ticket status updated successfully.", "success")
+                        st.rerun()
+
+                    csv_data = tickets_df.to_csv(index=False).encode("utf-8")
+                    st.download_button(
+                        "Download Tickets CSV",
+                        data=csv_data,
+                        file_name="helpmate_tickets.csv",
+                        mime="text/csv",
+                    )
+
+            except Exception:
                 show_message(
-                    "Incorrect password. Please try again.",
-                    "error"
+                    "Could not load tickets from the database. Check that "
+                    "DATABASE_URL is correctly configured in Render.",
+                    "error",
                 )
+        elif entered_password:
+            show_message("Incorrect admin password.", "error")
 
 
-# ==================================================
+# =========================================================
 # FOOTER
-# ==================================================
-
+# =========================================================
 st.markdown("---")
-
-st.markdown("""
-<center>
-    💜 HelpMate AI · Smart Support. Simple Experience.
-</center>
-""", unsafe_allow_html=True)
+st.markdown(
+    "<p style='text-align:center;color:#80748b;'>"
+    "💜 HelpMate AI • Customer Support Assistant</p>",
+    unsafe_allow_html=True,
+)
