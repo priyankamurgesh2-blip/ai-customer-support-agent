@@ -76,6 +76,7 @@ def get_tickets():
                 FROM helpmate_tickets
                 ORDER BY created_at DESC, id DESC;
             """)
+
             rows = cur.fetchall()
 
     columns = [
@@ -102,7 +103,7 @@ def update_ticket_status(ticket_id, status):
 
 
 # =====================================================
-# 3. SESSION STATE AND NAVIGATION
+# 3. SESSION STATE
 # =====================================================
 PAGES = [
     "Home",
@@ -146,11 +147,14 @@ def navigate_to(target):
 def logout_admin():
     st.session_state.admin_authenticated = False
     st.session_state.login_error = False
+    st.session_state.admin_password_input = ""
 
 
 def authenticate_admin():
     admin_password = os.getenv("ADMIN_PASSWORD", "")
-    entered_password = st.session_state.get("admin_password_input", "")
+    entered_password = st.session_state.get(
+        "admin_password_input", ""
+    )
 
     if admin_password and hmac.compare_digest(
         entered_password, admin_password
@@ -223,7 +227,7 @@ h1, h2, h3, h4, p, label {
     font-weight: 600;
 }
 
-/* SIDEBAR OPEN / CLOSE CONTROL */
+/* SIDEBAR OPEN/CLOSE BUTTON */
 [data-testid="stSidebarCollapsedControl"] button,
 [data-testid="stSidebarHeader"] button,
 [data-testid="stHeader"] button {
@@ -269,7 +273,7 @@ h1, h2, h3, h4, p, label {
     margin-bottom: 0;
 }
 
-/* HOME CARDS */
+/* CARDS */
 .feature-card {
     background: #ffffff;
     border: 1px solid #e9e0f0;
@@ -435,7 +439,7 @@ h1, h2, h3, h4, p, label {
 
 
 # =====================================================
-# 5. STATUS MESSAGE HELPER
+# 5. MESSAGE HELPER
 # =====================================================
 def show_message(message, kind="info"):
     if kind not in ["success", "error", "warning", "info"]:
@@ -450,7 +454,7 @@ def show_message(message, kind="info"):
 
 
 # =====================================================
-# 6. CHATBOT REPLY LOGIC
+# 6. CHATBOT LOGIC
 # =====================================================
 def contains_keyword(text, keywords):
     for keyword in keywords:
@@ -485,14 +489,10 @@ def get_bot_reply(user_text):
             "help through the Contact Us page."
         )
 
-    refund_phrases = [
+    if contains_keyword(text, [
         "refund", "refound", "refunded", "refunding", "refnd",
         "money back", "moneyback", "return",
-        "return my money", "get my money back",
-        "want my money back", "cancel and refund",
-    ]
-
-    if contains_keyword(text, refund_phrases):
+    ]):
         return (
             "I'm sorry you are facing a refund issue. 💜 Refund eligibility "
             "depends on the order and applicable service terms. Please "
@@ -861,7 +861,7 @@ elif page == "Support Dashboard":
     if not admin_password:
         show_message(
             "Admin access is not configured. Add ADMIN_PASSWORD "
-            "in Render → Environment.",
+            "in Render Environment.",
             "warning",
         )
 
@@ -913,6 +913,9 @@ elif page == "Support Dashboard":
         try:
             tickets_df = get_tickets()
 
+            # -----------------------------------------
+            # DASHBOARD STATISTICS
+            # -----------------------------------------
             total = len(tickets_df)
 
             new_count = (
@@ -960,42 +963,116 @@ elif page == "Support Dashboard":
                     unsafe_allow_html=True,
                 )
 
+            # -----------------------------------------
+            # SEARCH AND FILTER
+            # -----------------------------------------
+            st.markdown("---")
+            st.markdown("## 🔍 Search & Filter Tickets")
+
+            search_col, filter_col = st.columns([2, 1])
+
+            with search_col:
+                search_text = st.text_input(
+                    "Search by customer name or email",
+                    placeholder="Type a name or email...",
+                    key="ticket_search",
+                )
+
+            with filter_col:
+                status_filter = st.selectbox(
+                    "Filter by Status",
+                    [
+                        "All",
+                        "New",
+                        "In Progress",
+                        "Resolved",
+                    ],
+                    key="ticket_status_filter",
+                )
+
+            filtered_df = tickets_df.copy()
+
+            if search_text.strip():
+                search_value = search_text.strip()
+
+                matches = (
+                    filtered_df["Name"].str.contains(
+                        search_value,
+                        case=False,
+                        na=False,
+                        regex=False,
+                    )
+                    |
+                    filtered_df["Email"].str.contains(
+                        search_value,
+                        case=False,
+                        na=False,
+                        regex=False,
+                    )
+                )
+
+                filtered_df = filtered_df[matches]
+
+            if status_filter != "All":
+                filtered_df = filtered_df[
+                    filtered_df["Status"] == status_filter
+                ]
+
+            st.caption(
+                f"Showing {len(filtered_df)} of {total} tickets"
+            )
+
+            # -----------------------------------------
+            # CUSTOMER TICKET TABLE
+            # -----------------------------------------
             st.markdown("## Customer Tickets")
 
-            if tickets_df.empty:
+            if filtered_df.empty:
                 show_message(
-                    "No support tickets have been submitted yet.",
+                    "No tickets match your search or selected filter.",
                     "info",
                 )
 
             else:
                 st.dataframe(
-                    tickets_df.drop(columns=["Message"]),
+                    filtered_df.drop(columns=["Message"]),
                     use_container_width=True,
                     hide_index=True,
                 )
 
+                # -------------------------------------
+                # VIEW AND UPDATE SELECTED TICKET
+                # -------------------------------------
                 st.markdown("## View and Update a Ticket")
 
-                ticket_ids = tickets_df["Ticket ID"].tolist()
+                ticket_ids = filtered_df["Ticket ID"].tolist()
 
                 selected_id = st.selectbox(
                     "Select Ticket ID",
                     ticket_ids,
+                    key="selected_ticket_id",
                 )
 
-                selected_ticket = tickets_df[
-                    tickets_df["Ticket ID"] == selected_id
+                selected_ticket = filtered_df[
+                    filtered_df["Ticket ID"] == selected_id
                 ].iloc[0]
 
                 st.markdown("### Ticket Details")
+
+                st.write(f"**Ticket ID:** #{selected_ticket['Ticket ID']}")
                 st.write(f"**Name:** {selected_ticket['Name']}")
                 st.write(f"**Email:** {selected_ticket['Email']}")
                 st.write(f"**Subject:** {selected_ticket['Subject']}")
                 st.write(f"**Message:** {selected_ticket['Message']}")
+                st.write(f"**Created At:** {selected_ticket['Created At']}")
                 st.write(f"**Current Status:** {selected_ticket['Status']}")
 
-                status_options = ["New", "In Progress", "Resolved"]
+                status_options = [
+                    "New",
+                    "In Progress",
+                    "Resolved",
+                ]
+
                 current_status = selected_ticket["Status"]
 
                 status_index = (
@@ -1010,9 +1087,15 @@ elif page == "Support Dashboard":
                     key=f"status_{selected_id}",
                 )
 
-                if st.button("Save Ticket Status", type="primary"):
+                if st.button(
+                    "Save Ticket Status",
+                    type="primary",
+                ):
                     try:
-                        update_ticket_status(selected_id, new_status)
+                        update_ticket_status(
+                            selected_id,
+                            new_status,
+                        )
 
                         show_message(
                             "Ticket status updated successfully.",
@@ -1028,15 +1111,23 @@ elif page == "Support Dashboard":
                             "error",
                         )
 
-                csv_data = tickets_df.to_csv(index=False).encode("utf-8")
+            # -----------------------------------------
+            # CSV EXPORT
+            # -----------------------------------------
+            st.markdown("---")
+            st.markdown("## Export Tickets")
 
-                st.download_button(
-                    "Download Tickets CSV",
-                    data=csv_data,
-                    file_name="helpmate_tickets.csv",
-                    mime="text/csv",
-                    use_container_width=True,
-                )
+            csv_data = tickets_df.to_csv(
+                index=False
+            ).encode("utf-8")
+
+            st.download_button(
+                "Download All Tickets CSV",
+                data=csv_data,
+                file_name="helpmate_tickets.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
 
         except Exception:
             show_message(
