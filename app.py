@@ -87,7 +87,9 @@ def get_tickets():
 
 
 def update_ticket_status(ticket_id, status):
-    if status not in ["New", "In Progress", "Resolved"]:
+    allowed_statuses = ["New", "In Progress", "Resolved"]
+
+    if status not in allowed_statuses:
         raise ValueError("Invalid ticket status.")
 
     with get_connection() as conn:
@@ -100,7 +102,7 @@ def update_ticket_status(ticket_id, status):
 
 
 # =====================================================
-# 3. SESSION STATE
+# 3. SESSION STATE AND NAVIGATION
 # =====================================================
 PAGES = [
     "Home",
@@ -144,7 +146,6 @@ def navigate_to(target):
 def logout_admin():
     st.session_state.admin_authenticated = False
     st.session_state.login_error = False
-    st.session_state.admin_password_input = ""
 
 
 def authenticate_admin():
@@ -222,6 +223,29 @@ h1, h2, h3, h4, p, label {
     font-weight: 600;
 }
 
+/* SIDEBAR OPEN / CLOSE CONTROL */
+[data-testid="stSidebarCollapsedControl"] button,
+[data-testid="stSidebarHeader"] button,
+[data-testid="stHeader"] button {
+    color: #54246f !important;
+    background-color: #ffffff !important;
+    border: 2px solid #7b3fa1 !important;
+    border-radius: 10px !important;
+    min-width: 38px !important;
+    min-height: 38px !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+}
+
+[data-testid="stSidebarCollapsedControl"] svg,
+[data-testid="stSidebarHeader"] svg,
+[data-testid="stHeader"] button svg {
+    color: #54246f !important;
+    fill: #54246f !important;
+    stroke: #54246f !important;
+    opacity: 1 !important;
+}
+
 /* HERO */
 .hero {
     background: linear-gradient(120deg, #38204f, #8055a6);
@@ -245,7 +269,7 @@ h1, h2, h3, h4, p, label {
     margin-bottom: 0;
 }
 
-/* CARDS */
+/* HOME CARDS */
 .feature-card {
     background: #ffffff;
     border: 1px solid #e9e0f0;
@@ -411,7 +435,7 @@ h1, h2, h3, h4, p, label {
 
 
 # =====================================================
-# 5. MESSAGE HELPER
+# 5. STATUS MESSAGE HELPER
 # =====================================================
 def show_message(message, kind="info"):
     if kind not in ["success", "error", "warning", "info"]:
@@ -426,7 +450,7 @@ def show_message(message, kind="info"):
 
 
 # =====================================================
-# 6. CHATBOT LOGIC
+# 6. CHATBOT REPLY LOGIC
 # =====================================================
 def contains_keyword(text, keywords):
     for keyword in keywords:
@@ -804,12 +828,7 @@ elif page == "Contact Us":
 
         else:
             try:
-                ticket_id = save_ticket(
-                    name,
-                    email,
-                    subject,
-                    message,
-                )
+                ticket_id = save_ticket(name, email, subject, message)
 
                 show_message(
                     f"Your request was submitted successfully! "
@@ -970,21 +989,13 @@ elif page == "Support Dashboard":
                 ].iloc[0]
 
                 st.markdown("### Ticket Details")
-
                 st.write(f"**Name:** {selected_ticket['Name']}")
                 st.write(f"**Email:** {selected_ticket['Email']}")
                 st.write(f"**Subject:** {selected_ticket['Subject']}")
                 st.write(f"**Message:** {selected_ticket['Message']}")
-                st.write(
-                    f"**Current Status:** {selected_ticket['Status']}"
-                )
+                st.write(f"**Current Status:** {selected_ticket['Status']}")
 
-                status_options = [
-                    "New",
-                    "In Progress",
-                    "Resolved",
-                ]
-
+                status_options = ["New", "In Progress", "Resolved"]
                 current_status = selected_ticket["Status"]
 
                 status_index = (
@@ -1001,10 +1012,7 @@ elif page == "Support Dashboard":
 
                 if st.button("Save Ticket Status", type="primary"):
                     try:
-                        update_ticket_status(
-                            selected_id,
-                            new_status,
-                        )
+                        update_ticket_status(selected_id, new_status)
 
                         show_message(
                             "Ticket status updated successfully.",
@@ -1020,9 +1028,7 @@ elif page == "Support Dashboard":
                             "error",
                         )
 
-                csv_data = tickets_df.to_csv(
-                    index=False
-                ).encode("utf-8")
+                csv_data = tickets_df.to_csv(index=False).encode("utf-8")
 
                 st.download_button(
                     "Download Tickets CSV",
