@@ -103,7 +103,7 @@ def update_ticket_status(ticket_id, status):
 
 
 # =====================================================
-# 3. SESSION STATE
+# 3. SESSION STATE AND NAVIGATION
 # =====================================================
 PAGES = [
     "Home",
@@ -227,7 +227,7 @@ h1, h2, h3, h4, p, label {
     font-weight: 600;
 }
 
-/* SIDEBAR OPEN/CLOSE BUTTON */
+/* SIDEBAR OPEN/CLOSE */
 [data-testid="stSidebarCollapsedControl"] button,
 [data-testid="stSidebarHeader"] button,
 [data-testid="stHeader"] button {
@@ -567,7 +567,6 @@ with st.sidebar:
     st.markdown("## 💜 HelpMate AI")
     st.markdown("**Customer Support Assistant**")
     st.markdown("---")
-
     st.markdown("### Navigation")
 
     st.radio(
@@ -918,19 +917,16 @@ elif page == "Support Dashboard":
             # -----------------------------------------
             total = len(tickets_df)
 
-            new_count = (
-                int((tickets_df["Status"] == "New").sum())
-                if total else 0
+            new_count = int(
+                (tickets_df["Status"] == "New").sum()
             )
 
-            in_progress = (
-                int((tickets_df["Status"] == "In Progress").sum())
-                if total else 0
+            in_progress = int(
+                (tickets_df["Status"] == "In Progress").sum()
             )
 
-            resolved = (
-                int((tickets_df["Status"] == "Resolved").sum())
-                if total else 0
+            resolved = int(
+                (tickets_df["Status"] == "Resolved").sum()
             )
 
             m1, m2, m3, m4 = st.columns(4)
@@ -964,12 +960,28 @@ elif page == "Support Dashboard":
                 )
 
             # -----------------------------------------
+            # TICKET ANALYTICS CHART
+            # -----------------------------------------
+            st.markdown("---")
+            st.markdown("## 📈 Ticket Analytics")
+
+            analytics_df = pd.DataFrame({
+                "Status": ["New", "In Progress", "Resolved"],
+                "Tickets": [new_count, in_progress, resolved],
+            })
+
+            st.bar_chart(
+                analytics_df.set_index("Status"),
+                use_container_width=True,
+            )
+
+            # -----------------------------------------
             # SEARCH AND FILTER
             # -----------------------------------------
             st.markdown("---")
             st.markdown("## 🔍 Search & Filter Tickets")
 
-            search_col, filter_col = st.columns([2, 1])
+            search_col, status_col, date_col = st.columns([2, 1, 1])
 
             with search_col:
                 search_text = st.text_input(
@@ -978,7 +990,7 @@ elif page == "Support Dashboard":
                     key="ticket_search",
                 )
 
-            with filter_col:
+            with status_col:
                 status_filter = st.selectbox(
                     "Filter by Status",
                     [
@@ -990,8 +1002,21 @@ elif page == "Support Dashboard":
                     key="ticket_status_filter",
                 )
 
+            with date_col:
+                date_filter = st.selectbox(
+                    "Filter by Date",
+                    [
+                        "All dates",
+                        "Today",
+                        "This week",
+                        "This month",
+                    ],
+                    key="ticket_date_filter",
+                )
+
             filtered_df = tickets_df.copy()
 
+            # Search filter
             if search_text.strip():
                 search_value = search_text.strip()
 
@@ -1013,9 +1038,39 @@ elif page == "Support Dashboard":
 
                 filtered_df = filtered_df[matches]
 
+            # Status filter
             if status_filter != "All":
                 filtered_df = filtered_df[
                     filtered_df["Status"] == status_filter
+                ]
+
+            # Date filter
+            filtered_df["Created At"] = pd.to_datetime(
+                filtered_df["Created At"],
+                errors="coerce",
+            )
+
+            today = pd.Timestamp.now().date()
+            week_start = today - pd.Timedelta(days=today.weekday())
+
+            if date_filter == "Today":
+                filtered_df = filtered_df[
+                    filtered_df["Created At"].dt.date == today
+                ]
+
+            elif date_filter == "This week":
+                filtered_df = filtered_df[
+                    filtered_df["Created At"].dt.date >= week_start
+                ]
+                filtered_df = filtered_df[
+                    filtered_df["Created At"].dt.date <= today
+                ]
+
+            elif date_filter == "This month":
+                filtered_df = filtered_df[
+                    (filtered_df["Created At"].dt.year == today.year)
+                    &
+                    (filtered_df["Created At"].dt.month == today.month)
                 ]
 
             st.caption(
@@ -1029,7 +1084,7 @@ elif page == "Support Dashboard":
 
             if filtered_df.empty:
                 show_message(
-                    "No tickets match your search or selected filter.",
+                    "No tickets match your search or selected filters.",
                     "info",
                 )
 
@@ -1112,19 +1167,19 @@ elif page == "Support Dashboard":
                         )
 
             # -----------------------------------------
-            # CSV EXPORT
+            # FILTERED CSV EXPORT
             # -----------------------------------------
             st.markdown("---")
-            st.markdown("## Export Tickets")
+            st.markdown("## 📥 Export Tickets")
 
-            csv_data = tickets_df.to_csv(
+            csv_data = filtered_df.to_csv(
                 index=False
             ).encode("utf-8")
 
             st.download_button(
-                "Download All Tickets CSV",
+                "Download Filtered Tickets CSV",
                 data=csv_data,
-                file_name="helpmate_tickets.csv",
+                file_name="helpmate_filtered_tickets.csv",
                 mime="text/csv",
                 use_container_width=True,
             )
